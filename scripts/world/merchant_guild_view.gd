@@ -105,14 +105,16 @@ func build_scene() -> void:
 	pose_witness(false)
 
 static func seat_merchant(actor: HeroPerformer) -> void:
-	var robe:=MeshInstance3D.new()
-	robe.name="SeatedSleeves"
-	robe.mesh=FieldAssets.mesh("shahe_seated_robe")
+	var sleeves:=MeshInstance3D.new()
+	sleeves.name="SeatedSleeves"
+	sleeves.mesh=FieldAssets.mesh("shahe_seated_sleeves")
+	(actor.joints["Robe"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_seated_robe")
+	(actor.joints["SittingHem"] as MeshInstance3D).mesh=null
 	for side in ["Left","Right"]:
-		for suffix in ["Arm","Forearm"]:
+		for suffix in ["Arm","Forearm","Leg"]:
 			(actor.joints[side+suffix] as MeshInstance3D).mesh=null
-	actor.add_child(robe)
-	actor.joints["SeatedSleeves"]=robe
+	actor.add_child(sleeves)
+	actor.joints["SeatedSleeves"]=sleeves
 	actor.position = Vector3(-.535, -.295, 1.825)
 	actor.rotation.y = .91
 	actor.sit()
@@ -121,10 +123,10 @@ static func seat_merchant(actor: HeroPerformer) -> void:
 static func rest_hands(actor: HeroPerformer, reading: float) -> void:
 	var to_actor := actor.transform.affine_inverse()
 	var right_target := RIGHT_TALLY + Vector3(reading, 0, -reading)
-	var robe := actor.joints.get("SeatedSleeves") as MeshInstance3D
-	if is_instance_valid(robe) and robe.get_blend_shape_count()==2:
-		robe.set_blend_shape_value(0,clampf(reading/.024,0,1))
-		robe.set_blend_shape_value(1,clampf(-reading/.024,0,1))
+	var sleeves := actor.joints.get("SeatedSleeves") as MeshInstance3D
+	if is_instance_valid(sleeves) and sleeves.get_blend_shape_count()==2:
+		sleeves.set_blend_shape_value(0,clampf(reading/.024,0,1))
+		sleeves.set_blend_shape_value(1,clampf(-reading/.024,0,1))
 	actor.reach("Right", to_actor * right_target - Vector3(.011, -.034, .142), Vector3(.43, 1.08, .04))
 	actor.reach("Left", to_actor * LEFT_TALLY - Vector3(-.011, -.034, .142), Vector3(-.45, 1.06, .10))
 

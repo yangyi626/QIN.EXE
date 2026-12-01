@@ -13,10 +13,12 @@ MATERIALS = {
     "Indigo": ([.088,.12,.19],"environment/grain_robe.jpg",.92,None),
     "Sleeve wool": ([.96,.97,1.],"materials/meng_guild_sleeve.jpg",.94,None),
     "Wrapping": ([.42,.32,.25],"environment/grain_robe.jpg",.96,None),
-    "Facing": ([.063,.087,.14],"environment/grain_canvas.jpg",.95,None),
+    "Facing": ([.121,.141,.193],"environment/grain_canvas.jpg",.95,None),
     "Iron": ([.86,.90,.97],"materials/meng_guild_iron.jpg",.65,None),
     "Leather": ([.26,.185,.119],"materials/tooling.png",.91,None),
     "Rivets": ([.39,.25,.12],"materials/tooling.png",.55,None),
+    "Lacing": ([.42,.291,.164],"environment/grain_robe.jpg",.86,None),
+    "Iron rim": ([.25,.17,.109],"materials/tooling.png",.73,None),
     "Sash": ([.35,.16,.115],"environment/grain_canvas.jpg",.94,None),
 }
 METAL = {"Iron":.31,"Rivets":.42}
@@ -52,6 +54,19 @@ def plate(mesh,points,uv,outer,tint,fasteners):
     for k,j in fasteners:
         rivet(mesh,points[k,j],outer[k,j],.0026)
 
+def lace_plate(mesh, points, outer):
+    # The two cords are fed into the upper holes and into the plate underneath.
+    for column in (2,points.shape[1]-3):
+        path=points[2:5,column]+outer[2:5,column]*np.array([.001,.0054,.001])[:,None]
+        mesh.tube("Lacing",path,[.00132,.00145,.00121],7)
+    path=points[1,1:-1]+outer[1,1:-1]*.0027
+    mesh.tube("Lacing",path,.00125,7)
+
+def border(mesh, points, outer):
+    strip=points+outer*.0013
+    for edge in [strip[0],strip[-1],strip[:,0],strip[:,-1]]:
+        mesh.tube("Iron rim",edge,.00117,6)
+
 def jacket():
     m=Geometry()
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,83),np.linspace(1.,1.53,41))
@@ -63,10 +78,10 @@ def jacket():
     m.grid("Indigo",p,np.stack([a/TAU*2,y*1.9],-1))
     for s in (-1,1):
         t,u=np.meshgrid(np.linspace(0,1,24),np.linspace(-1,1,7),indexing="ij")
-        y=1.528-.255*t
-        a=s*(.76-.98*t)+u*.094
+        y=1.528-.213*t
+        a=s*(.76-1.25*t)+u*.112
         facing=torso(a,y,.006)
-        facing[:,:,1]-=.5*opening.max()*np.maximum(np.cos(a),0)**3*(1-t)**2
+        facing[:,:,1]-=.58*opening.max()*np.maximum(np.cos(a),0)**3*(1-t)**2
         m.grid("Facing",facing,np.stack([u*.21,t],-1),reverse=s>0)
         m.tube("Facing",facing[:,0],.002,6)
     for row in range(4):
@@ -74,19 +89,24 @@ def jacket():
             u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,9))
             center=(k+.5)*TAU/15-np.pi
             a=center+(u-.5)*(.409-.018*np.abs(2*t-1)**5)
-            y=1.062+row*.064+t*.070+.003*np.sin(2*a)-.005*np.abs(2*u-1)**6
+            y=1.062+row*.069+t*.077+.020*np.maximum(np.cos(a),0)**4*t*(row/3)**2
+            y+=.003*np.sin(2*a)-.005*np.abs(2*u-1)**6
             p=torso(a,y,.008+.007*(1-t))
             out=np.stack((np.sin(a),np.zeros_like(a),np.cos(a)),-1)
-            tint=.68+.14*np.sin(k*1.3+row*2.6)**2
+            tint=.77+.13*np.sin(k*1.3+row*2.6)**2
             plate(m,p,np.stack([u,t],-1),out,tint,[(3,2),(3,10)])
+            lace_plate(m,p,out)
+            border(m,p,out)
     # Wide wrap belt with a rectangular buckle inset into the bronze rim.
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,99),np.linspace(0,1,9))
     y=1.014+t*.054
     m.grid("Sash",torso(a,y,.017),np.stack([a/TAU*3,t],-1))
-    m.box("Rivets",(0,1.041,.146),(.066,.037,.012),.006)
-    m.box("Leather",(0,1.041,.152),(.050,.022,.006),.004)
-    for s in (-1,1):
-        m.box("Rivets",(.022*s,1.041,.159),(.004,.011,.002),.001)
+    m.box("Rivets",(0,1.041,.146),(.074,.039,.012),.006)
+    m.box("Leather",(0,1.041,.152),(.059,.027,.006),.004)
+    t=np.linspace(0,2*np.pi,29)
+    for x in (-.017,0,.017):
+        p=np.stack([x+.0092*np.sin(t),1.041+.010*np.cos(t+.48*np.sin(t)),np.full_like(t,.1556)],-1)
+        m.tube("Rivets",p,.00115,6)
     # Two plates bridge each shoulder from the breast collar toward the back.
     for s in (-1,1):
         u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,19))
@@ -98,6 +118,7 @@ def jacket():
             out=np.broadcast_to([0,0,front],points.shape)
             points=points[:,::-1] if front<0 else points
             plate(m,points,np.stack([u,t],-1),out,.83,[(3,2),(3,10),(14,2),(14,10)])
+            border(m,points,out)
     return m
 
 def inherited_sleeve(model,blob,node):
@@ -120,12 +141,15 @@ def shoulder(model,blob,name,sign):
         a=(u-.5)*(3.63-.15*index-.18*np.abs(2*t-1)**7)
         x=sign*((.077+.005*index+.004*t)*np.cos(a)+.013+.007*index)
         z=(.083+.006*np.sin((index+1)*1.2)+.005*t)*np.sin(a)+.015
-        y=.005-.049*index+.049*t-.045*np.sin(a)**2-.013*np.abs(2*u-1)**5
+        # The crown of the pauldron hangs from the collar, then turns down over the arm.
+        y=-.006-.048*index+(.046-.010*np.cos(a))*t-.042*np.sin(a)**2-.015*np.abs(2*u-1)**5
         if sign>0:
             x,y,z,a=[p[:,::-1] for p in (x,y,z,a)]
         p=np.stack([x,y,z],-1)
         n=np.stack([sign*np.cos(a),.16*np.ones_like(a),np.sin(a)],-1)
         plate(m,p,np.stack([u,t],-1),n,.80+.06*index,[(3,4),(3,28),(7,8),(7,24)])
+        lace_plate(m,p,n)
+        border(m,p,n)
     return m
 
 def forearm():
@@ -177,6 +201,7 @@ def skirts():
             p=np.stack([x[rows],y[rows],z[rows]],-1)
             n=np.stack([np.sin(a[rows]),np.zeros_like(a[rows]),np.cos(a[rows])],-1)
             plate(m,p,np.stack([u[rows],t[rows]],-1),n,.74+.12*np.sin(k*1.6+belt_row)**2,[(2,2),(2,10)])
+            lace_plate(m,p,n)
     return m
 
 def trousers(doc,blob):
@@ -193,7 +218,8 @@ def build():
     image=Image.open(ROOT/"docs/art/guild-costumes.jpg").convert("RGB")
     patch=image.crop((1154,344,1188,393)).resize((192,224),Image.Resampling.LANCZOS)
     detail=np.array(patch,dtype=float)-np.array(patch.filter(ImageFilter.GaussianBlur(7)),dtype=float)
-    steel=np.clip(np.array([68,62,63])+detail*.82,0,255).astype("uint8")
+    grain=np.random.default_rng(54).normal(0,1.27,detail.shape[:2])
+    steel=np.clip(np.array([74,69,69])+detail*1.03+grain[...,None],0,255).astype("uint8")
     Image.fromarray(steel).save(MODELS/"materials/meng_guild_iron.jpg",quality=92)
     donor=Image.open(MODELS/"materials/hero_meng_quay_quay_upper.jpg").convert("RGB")
     patch=donor.crop((9,int(donor.height*.58),donor.width-9,donor.height-4))

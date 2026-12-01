@@ -11,14 +11,14 @@ SCALE = .00064
 TAU = 2*np.pi
 # Scanline, front half-width, facial center, side of the face, back of the skull.
 PROFILE = np.array([
-    [9,26,957,957,1032],[18,70,907,907,1088],[33,96,875,875,1119],
+    [9,12,978,978,1019],[18,60,907,907,1088],[33,96,875,875,1119],
     [54,116,852,852,1139],[76,130,833,833,1146],[104,139,819,819,1151],
     [136,143,805,805,1155],[159,144,798,798,1160],[175,142,798,802,1161],
     [191,140,806,812,1163],[211,140,798,818,1163],[237,136,780,822,1164],
     [263,132,768,825,1161],[279,129,771,827,1156],[286,128,796,828,1155],
     [303,126,788,822,1150],[315,121,797,817,1132],[327,118,803,817,1108],
-    [344,108,813,817,1064],[363,95,803,810,1021],[381,79,799,803,962],
-    [397,55,809,811,927],[410,25,829,829,903],[414,8,848,848,881],
+    [344,110,813,817,1064],[363,101,803,810,1021],[381,87,799,805,962],
+    [397,63,809,813,927],[410,29,829,830,903],[414,8,848,848,881],
 ], dtype=float)
 
 def spline(values,y):
@@ -105,26 +105,54 @@ def skin_texture(study):
     rear=np.maximum(rear,np.maximum(crown,matte))
     image("shahe_registered_face.jpg",c*(1-rear[...,None])+hair*rear[...,None])
 
-def sculpt_hair(a,y,head):
-    # Sweep the scalp itself. The sculpt and skin remain one surface at the hairline.
-    hairline=np.interp(np.abs(a),[0,.40,.74,1.07,1.44,1.72,2.20,2.65,np.pi],
-                       [66,66,73,103,140,167,285,328,341])+3*np.cos(8*a)
-    t=np.clip((hairline-y)/np.maximum(1,hairline-9),0,1)
-    up=normalized(head-[0,.126,-.018])
-    sweep=24*a+31*t+2.4*np.sin(5*a+6*t)+1.6*np.cos(9*t-2*a)
-    relief=(.0045+.00175*np.sin(sweep)+.00061*np.sin(sweep*2.3))*soften(t/.19)
-    relief*=.67+.33*soften(np.abs(a)/1.24)
-    return head+up*relief[:,:,None]
+def hairline(a):
+    edge=np.interp(np.abs(a),[0,.40,.74,1.07,1.42,1.64,1.81,2.12,2.52,np.pi],
+                   [60,62,72,101,132,149,163,301,335,344])
+    return edge+3.3*np.cos(11*a)+2*np.sin(17*a)
+
+def strand_flow(a,t):
+    return 18*a+5*t+2.4*np.sin(2*a+7*t)+.55*np.sin(7*a-8*t)
+
+def swept_hair(mesh, study):
+    # The waves run from the broken hairline to the crown and gather behind the ear.
+    # Apply the same flow to the shell and to the finer fibers in its texture.
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,241),np.linspace(0,1,83))
+    edge=hairline(a)
+    y=edge+(9-edge)*t
+    skull=points(a,y)
+    outward=normalized(skull-[0,.116,-.020])
+    flow=strand_flow(a,t)
+    wave=(.5+.5*np.sin(flow))**2
+    raised=(.0027+.0036*wave+.0007*np.cos(3*flow))*soften(t/.13)
+    raised*=.25+.75*soften((1-t)/.18)
+    shell=skull+outward*(raised-.00065)[...,None]
+    mesh.grid("Swept hair",shell,np.stack([a/TAU+.5,t],-1))
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,1232),np.linspace(0,1,650))
+    edge=hairline(a)
+    y=edge+(9-edge)*t
+    x,z=sections(a,y)
+    front=sample(study,336+.95*x,np.maximum(y-11,23))
+    profile=sample(study,np.clip(z,907,1126),np.maximum(y-18,32))
+    tone=soften((np.abs(a)-.52)/.78)[...,None]
+    painted=front*(1-tone)+profile*tone
+    # The source has a gray background and skin at the hairline. Limit those
+    # samples to the palette of the painted locks before blending in smaller strands.
+    painted=np.clip(painted.mean(axis=-1),12,54)
+    flow=strand_flow(a,t)
+    fiber=3.5*np.cos(flow)+3.2*np.sin(6*flow+.73*np.cos(10*a))+1.7*np.sin(12*flow)
+    glint=4.2*np.exp(-((t-.40-.10*np.cos(4*a))/.13)**2)*(.5+.5*np.cos(flow))
+    value=(painted-27)*.64+fiber+glint
+    image("shahe_swept_hair.jpg",np.array([32,27,25])+value[...,None])
 
 def hair_knot(mesh):
     # A wide, tied low knot with fine concentric strands, broken by the twist.
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,91),np.linspace(.012,np.pi-.012,35))
-    turn=a+.41*np.sin(t)
-    waves=.0009*np.sin(21*turn+5*t)+.0006*np.cos(39*turn-3*t)
+    turn=a+.34*np.sin(2*t)
+    waves=.0020*np.sin(9*turn+4*t)+.00065*np.cos(24*turn-3*t)
     p=np.stack(((.043+waves)*np.sin(t)*np.sin(a),
-                .075+(.035+waves)*np.cos(t),
-                -.105+(.034+waves)*np.sin(t)*np.cos(a)),-1)
-    mesh.grid("Hair knot",p,np.stack([a/TAU+.5,t/np.pi],-1),reverse=True)
+                .078+(.032+waves)*np.cos(t),
+                -.107+(.029+waves)*np.sin(t)*np.cos(a)+.009*np.cos(t)),-1)
+    mesh.grid("Swept hair",p,np.stack([a/TAU+.5,t/np.pi],-1),reverse=True)
 
 def neck(mesh):
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,99),np.linspace(0,1,37))
@@ -181,17 +209,18 @@ def build():
     image("shahe_throat.jpg",np.array([137,96,70])+detail*.66)
     mesh=Geometry()
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,181),np.linspace(9,414,147))
-    head=sculpt_hair(a,y,points(a,y))
+    head=points(a,y)
     uv=coords(a,y)
     mesh.grid("Face",head,uv,reverse=True)
     mesh.face("Face",head[0,:-1],[0,1,0],uv=uv[0,:-1])
     mesh.face("Face",head[-1,:-1],[0,-1,0],uv=uv[-1,:-1])
     neck(mesh)
+    swept_hair(mesh,study)
     hair_knot(mesh)
     export_mesh(MODELS/"shahe_registered_head.glb",mesh,{
         "Face":([1,1,1],"materials/shahe_registered_face.jpg",.86,None),
         "Neck":([1,1,1],"materials/shahe_throat.jpg",.92,None),
-        "Hair knot":([.20,.17,.15],"materials/combed_hair.jpg",.92,None),
+        "Swept hair":([1,1,1],"materials/shahe_swept_hair.jpg",.67,None),
     })
     eyelids(study)
     mouth()

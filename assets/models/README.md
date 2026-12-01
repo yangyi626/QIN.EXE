@@ -100,7 +100,9 @@ Create an original material texture square for the foreground road of this perio
 
 [第三章现场原画](../expedition/market_port.jpg)定下账案、柱列、装卸工和帆船的主机位。[服装设定](../../docs/art/guild-costumes.jpg)保留沙赫的酒红交领袍和蒙毅的面相，为蒙毅补了赴港时的深蓝甲装。[港工作业服](../../docs/art/guild-dockhands.jpg)用于两个搬运者的脸、头巾、卷袖和交叠粗布衣。三维角色使用不同角度的表面采样，桌、手、手臂、布料和甲片有独立几何。
 
-调查现场用 `guild_portico` 搭建石拱、后仓和木码头，`guild_accounts` 包含账案、三份可查原件、誊记小页与悬链铜秤。石板第二套 UV 记录近处家具、柱脚与人物遮住的环境光。`hero_shahe` 与 `hero_meng_quay` 有可转动的头颈与双臂，以及眼睑、口形。沙赫的两手按誊记页的实际表面定位。`guild_quay_lifters` 的两名工人与货袋共用提拉形变，脚留在地上，袋绳随手升起。`guild_wharf_carrier` 用于栈台的肩扛姿态。
+调查现场用 `guild_portico` 搭建石拱、后仓和木码头，`guild_accounts` 包含账案、三份可查原件、誊记小页与悬链铜秤。石板第二套 UV 记录近处家具、柱脚与人物遮住的环境光。`hero_shahe` 与 `hero_meng_quay` 有可转动的头颈与双臂，以及眼睑、口形。沙赫的袍身与衣摆用 `shahe_seated_robe`，双袖用 `shahe_seated_sleeves` 随右手沿纸页移动。蒙毅的港口甲片使用独立甲缘、系绳和扣件。实机对照从问话触发的同一组摄影机取景。[原型与返修前后](../../docs/modeling-review/第三章会所-沙赫与蒙毅原型及实机.jpg)
+
+`guild_quay_lifters` 的两名工人与货袋共用提拉形变，脚留在地上，袋绳随手升起。`guild_wharf_carrier` 用于栈台的肩扛姿态。
 
 行军沙盘用较短的两跨 `guild_quayside_arcade`，共用相同的柱石比例、账案、沙赫、港工和帆船。第三章运输的「观景」中可按「看码头会所」前往水边，再按「回商市」返回街道。
 

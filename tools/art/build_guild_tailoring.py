@@ -12,9 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "assets/models"
 SASH = {
     "Wool": ([1.,1.,1.],"materials/shahe_seated_wool.jpg",.96,None),
-    "Facing": ([.71,.53,.49],"materials/shahe_seated_wool.jpg",.93,None),
+    "Facing": ([1.,1.,1.],"materials/shahe_lapel_weave.jpg",.93,None),
+    "Piping": ([.28,.089,.066],None,.93,None),
     "Linen": ([.38,.30,.23],"environment/grain_robe.jpg",.96,None),
-    "Bronze": ([.45,.27,.10],"materials/tooling.png",.64,None),
+    "Bronze": ([.55,.35,.16],"materials/tooling.png",.64,None),
+    "Braid": ([.58,.36,.32],"materials/shahe_seated_wool.jpg",.97,None),
 }
 # Match MerchantGuildView.seat_merchant and rest_hands.
 SEAT = np.array([-.535,-.295,1.825])
@@ -45,8 +47,8 @@ def sleeve(mesh,nodes,side,reading):
     a,e,w=elbow_and_wrist(nodes,side,reading)
     sign=np.sign(a[0])
     # Make a single cloth surface across the elbow, tucking the inset shoulder into the coat.
-    mount=np.array([sign*.113,1.451,-.020])
-    a=a+[sign*.005,-.028,.006]
+    mount=np.array([sign*.119,1.446,-.020])
+    a=a+[-sign*.006,-.029,.006]
     # Smooth all four stations together so the sleeve falls from the robe instead of capping the arm.
     stations=np.array([mount,a,e,w])
     tangents=np.gradient(stations,axis=0)
@@ -61,62 +63,125 @@ def sleeve(mesh,nodes,side,reading):
     horizontal=normalized(np.cross(T,[0,0,1]))
     upright=normalized(np.cross(horizontal,T))
     theta,t=np.meshgrid(np.linspace(0,2*np.pi,65),np.linspace(0,1,len(spine)))
-    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.029,.052,.068,.071,.076,.059,.042])
-    # Long folds along the biceps. Compression is localized to the inside of the bent elbow.
+    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.031,.049,.061,.073,.077,.064,.040])
+    # Three folds span the elbow. Smaller pleats gather above the cuff.
     inner=np.clip(np.cos(theta+sign*.34),0,1)
-    bunch=np.exp(-((t-.60)/.15)**2)*inner
-    folds=.0028*np.cos(5*theta+t*4)+.0018*np.sin(9*theta-t*2.4)+.0042*bunch*np.cos(70*t+2*theta)
+    folded_t=t+.028*np.cos(theta-sign*.4)
+    folds=(.0032*np.sin(4*theta+t*4)+.0014*np.sin(7*theta-t*2.4))*np.sin(np.pi*t)**.7
+    for line, depth, width in [(.43,.008,.046),(.53,.012,.033),(.64,.015,.033),
+                               (.75,.010,.031),(.835,.007,.026),(.91,.0051,.021)]:
+        fold=(folded_t-line)/width
+        folds+=depth*fold*np.exp(-fold**2)*(.62+.38*inner)
     rings=spine[:,None,:]+(radial+folds)[:,:,None]*(
         horizontal[:,None,:]*np.sin(theta[:,:,None])+upright[:,None,:]*np.cos(theta[:,:,None]))
     rings[:,:,1]-=.017*np.sin(np.pi*t)**1.5*np.clip(np.cos(theta),0,1)
-    uv=np.stack([theta/(2*np.pi)*1.93,t*1.22],-1)
+    uv=np.stack([theta/(2*np.pi)*1.62,t*1.54],-1)
     mesh.grid("Wool",rings,uv,reverse=True)
     # Rolled red facing plus the narrow gray inner linen seen in the design study.
     last=rings[-1]
     cuff=np.array([last,last+.005*T[-1],w+(last-w)*.84+.006*T[-1]])
-    mesh.grid("Facing",cuff,uv[-3:],reverse=True)
+    mesh.grid("Wool",cuff,uv[-3:],tint=.79,reverse=True)
     inner_cuff=np.array([cuff[-1],cuff[-1]+.012*T[-1],w+(last-w)*.60+.015*T[-1]])
     mesh.grid("Linen",inner_cuff,uv[-3:],reverse=True)
 
-def lapels(mesh):
-    # Cross the robe instead of printing the opening over the whole torso.
-    rows=[
-        [(-.062,1.516,.064),(-.058,1.479,.101),(-.040,1.437,.126),(-.013,1.403,.147),(.029,1.370,.151)],
-        [(.056,1.523,.063),(.058,1.482,.108),(.043,1.443,.132),(.015,1.404,.150),(-.016,1.365,.155),(-.049,1.331,.157)]
-    ]
-    for row in rows:
-        pts=np.array(row)
-        t=np.linspace(0,1,len(pts))
-        s=np.linspace(0,1,8)
-        rings=pts[:,None,:]+(s[None,:,None]-.5)*[.023,.008,0]
-        u,v=np.meshgrid(s,t)
-        mesh.grid("Facing",rings,np.stack([u*.4,v],-1),reverse=True)
-        mesh.tube("Linen",rings[:, -1]+[0,.001,.002],.0031,7)
-    rail=[(0,1.401,.155),(.008,1.404,.155),(.019,1.401,.155)]
-    mesh.box("Bronze",(.010,1.400,.157),(.051,.017,.009),.0035)
-    mesh.tube("Bronze",rail,.0018,5)
+def bodice(a,y,offset=0):
+    levels=[1.008,1.095,1.202,1.322,1.403,1.466,1.509,1.535]
+    width=np.interp(y,levels,[.136,.147,.159,.177,.183,.164,.120,.071])
+    depth=np.interp(y,levels,[.102,.118,.133,.147,.139,.114,.093,.070])
+    front=np.maximum(0,np.cos(a))
+    y=y-.122*front**5*np.clip((y-1.366)/.169,0,1)**1.53
+    gathering=np.exp(-((y-1.115)/.117)**2)
+    waves=(.0048+.0057*gathering)*np.cos(8*a+7*y)+.0029*np.sin(13*a-9*y)
+    for side in (-1,1):
+        for start, drift, depth in [(.52,.58,.010),(.65,.91,.013),(1.06,.35,.011)]:
+            direction=side*a-start+drift*(y-1.37)
+            fold=direction/.13
+            waves+=depth*fold*np.exp(-fold**2)*np.sin(np.pi*np.clip((y-1.03)/.50,0,1))
+    return np.stack([(width+offset+waves)*np.sin(a),y,(depth+offset+waves)*np.cos(a)],-1)
+
+def coat(mesh):
+    a,y=np.meshgrid(np.linspace(-np.pi,np.pi,147),np.linspace(1.008,1.535,73))
+    mesh.grid("Wool",bodice(a,y),np.stack([a/np.pi,y*2.6],-1))
+    # The inner linen climbs around the back of the neck. The brocade fronts cross at the chest.
+    a,t=np.meshgrid(np.linspace(0,2*np.pi,103),np.linspace(0,1,11))
+    lining=bodice(a,1.513+.023*t,.004)
+    mesh.grid("Linen",lining,np.stack([a/np.pi,t],-1))
+    for sign in (-1,1):
+        span=.61 if sign<0 else 1.
+        u,t=np.meshgrid(np.linspace(-1,1,15),np.linspace(0,span,53))
+        angle=sign*(1.11-1.81*t**.90)+u*(.139+.047*np.sin(np.pi*t))
+        height=1.526-.425*t
+        facing=bodice(angle,height,.007+.003*sign+.002*(1-u*u))
+        mesh.grid("Facing",facing,np.stack([(u+1)*.5,t*3.5],-1))
+        for edge in (0,-1):
+            mesh.tube("Piping",facing[:,edge],.0014,6)
+    # The rectangular bronze clasp follows the chest surface, with an inset vine.
+    x,y,z=bodice(.008,1.477,.030)
+    mesh.box("Bronze",(x,y,z),(.056,.019,.008),.004)
+    mesh.box("Piping",(x,y,z+.0041),(.044,.010,.0014),.001)
+    u=np.linspace(-1,1,22)
+    for sign in (-1,1):
+        mesh.tube("Bronze",np.stack([x+.022*u,y+sign*.0033*np.cos(2*np.pi*u),np.full_like(u,z+.0054)],-1),.00105,5)
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,105),np.linspace(0,1,23))
+    # A wider belt bridges the draped lap and the fitted bodice, including the hips.
+    band=bodice(a,.992+.070*t,.020+.0027*np.cos(6*np.pi*t+2.2*a))
+    mesh.grid("Braid",band,np.stack([a/np.pi,t],-1))
+    for row in [1,5,11,16,21]:
+        mesh.tube("Piping",band[row],.0018,6)
+
+def seated_skirt(mesh):
+    # The front projects over both bent knees. Loose side folds descend behind the calves.
+    levels=[.23,.37,.52,.68,.80,.92,1.046]
+    a,y=np.meshgrid(np.linspace(-np.pi,np.pi,153),np.linspace(levels[0],levels[-1],70))
+    w=np.interp(y,levels,[.223,.218,.213,.223,.226,.180,.147])
+    front=np.interp(y,levels,[.305,.347,.405,.452,.438,.324,.132])
+    back=np.interp(y,levels,[.136,.136,.137,.155,.159,.146,.107])
+    c=np.cos(a)
+    gather=np.clip((1.046-y)/.48,0,1)
+    fold=(.014*np.cos(14*a+4*y)+.007*np.sin(23*a-3*y))*gather
+    z=(np.where(c>0,front,back)+fold)*c
+    ridge=(.010*np.exp(-((abs(a)-.46)/.12)**2))*(1-np.clip(abs(y-.69)/.31,0,1))
+    points=np.stack([(w+fold)*np.sin(a),y+.018*gather*np.cos(8*a),z+ridge],-1)
+    waist=np.clip((y-.91)/.136,0,1)
+    waist=(waist*waist*(3-2*waist))[...,None]
+    points=points*(1-waist)+bodice(a,y,.013)*waist
+    uv=np.stack([a/np.pi,y*2.4],-1)
+    mesh.grid("Wool",points,uv)
+    mesh.tube("Piping",points[0],.0024,6)
 
 def fabric():
     img=Image.open(ROOT/"docs/art/guild-costumes.jpg").convert("RGB")
-    patch=img.crop((606,295,675,412)).resize((288,320),Image.Resampling.LANCZOS)
-    # Keep the weave and small creases while removing the studio lighting gradient.
+    patch=img.crop((136,291,180,389)).resize((288,320),Image.Resampling.LANCZOS)
+    # Remove the studio gradient and short creases. The drape now comes from the mesh.
     pixels=np.array(patch,dtype=float)
     low=np.array(patch.filter(ImageFilter.GaussianBlur(10)),dtype=float)
-    color=np.array([104.,42.,49.])+.73*(pixels-low)+.16*(low-low.mean(axis=(0,1)))
+    u,v=np.meshgrid(np.arange(patch.width),np.arange(patch.height))
+    threads=np.cos(2*np.pi*u/3)*np.cos(2*np.pi*v/5)
+    color=np.array([99.,38.,46.])+.76*(pixels-low)+2.9*threads[...,None]
     Image.fromarray(np.clip(color,0,255).astype(np.uint8)).save(MODELS/"materials/shahe_seated_wool.jpg",quality=94)
+    u,v=np.meshgrid(np.linspace(-1,1,144),np.linspace(0,1,320))
+    lozenge=np.cos(4*np.pi*(v+.22*u))*np.cos(4*np.pi*(v-.22*u))
+    vine=np.cos(10*np.pi*u+3*np.sin(8*np.pi*v))
+    edge=np.exp(-((abs(u)-.85)/.07)**2)
+    motif=(7.8*lozenge+3.2*vine)*(1-u*u)+12*edge
+    color=np.array([80,30,34])+motif[...,None]*[1.7,1.1,.8]
+    Image.fromarray(np.clip(color,0,255).astype(np.uint8)).save(MODELS/"materials/shahe_lapel_weave.jpg",quality=95)
 
 def build():
     doc,_=load_glb(MODELS/"hero_shahe.glb")
     nodes={node["name"]:node for node in doc["nodes"]}
-    def at(reading):
+    def sleeves_at(reading):
         mesh=Geometry()
         for side in HAND_POINTS:
             sleeve(mesh,nodes,side,reading)
-        lapels(mesh)
         return mesh
     fabric()
-    poses={"ReadAhead":at(.024),"ReadBack":at(-.024)}
-    export_mesh(MODELS/"shahe_seated_robe.glb",at(0),SASH,poses=poses,metallic={"Bronze":.3})
+    robe=Geometry()
+    coat(robe)
+    seated_skirt(robe)
+    export_mesh(MODELS/"shahe_seated_robe.glb",robe,SASH,metallic={"Bronze":.3})
+    poses={"ReadAhead":sleeves_at(.024),"ReadBack":sleeves_at(-.024)}
+    export_mesh(MODELS/"shahe_seated_sleeves.glb",sleeves_at(0),SASH,poses=poses)
 
 if __name__=="__main__":
     build()
