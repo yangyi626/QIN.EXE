@@ -12,6 +12,11 @@ const PORTRAIT_SHOT := [Vector3(1.70,1.29,.78),Vector3(2.18,1.06,.075)]
 const TALLY_SHOT := [Vector3(1.51,1.22,1.04),Vector3(2.18,.921,.075)]
 const SCOUT_STATION := 3
 const SCOUT_PATH := [Vector3(-2.53,1.63,3.73), Vector3(-4.57,1.65,.94), Vector3(-4.84,1.68,-2.52)]
+const TENT_ORIGIN := Vector3(.94290,0,.78920)
+const TENT_WIDTH := Vector3(.93382,0,.35773)
+const TENT_DEPTH := Vector3(.35773,0,-.93382)
+const OUTDOOR_FOV := 48.98
+const INTERIOR_FOV := 57.6
 var scouts: Array[MeshInstance3D] = []
 var flaps: Array[MeshInstance3D]=[]
 var flame: ShaderMaterial
@@ -27,19 +32,44 @@ func build_scene() -> void:
 	var watershed := model("steppe_winter_divide")
 	watershed.scale = Vector3(.80, .14, .80)
 	SteppeCamp.dress_divide(watershed)
-	model("steppe_watch_post")
+	var camp_structure := model("steppe_watch_post")
 	var flag := model("watch_wind_standard")
 	standard = ShaderMaterial.new()
 	standard.shader = preload("res://shaders/watch_standard.gdshader")
 	flag.material_override = standard
-	for id in ["watch_flap_left","watch_flap_right","watch_side_flap"]:flaps.append(model(id))
+	for id in ["watch_flap_left","watch_flap_right"]:flaps.append(model(id))
+	var fabric := StandardMaterial3D.new()
+	fabric.albedo_texture = preload("res://assets/models/environment/watch_roll_wool.jpg")
+	fabric.albedo_color = Color("#bba18f")
+	fabric.roughness = .97
+	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var canopy := fabric.duplicate() as StandardMaterial3D
+	canopy.albedo_color = Color("#ae9584")
+	for i in camp_structure.mesh.get_surface_count():
+		if camp_structure.mesh.surface_get_material(i).resource_name in ["Inner tent","Tawny felt"]:
+			camp_structure.set_surface_override_material(i,canopy)
+	for flap in flaps:
+		for i in flap.mesh.get_surface_count():
+			if flap.mesh.surface_get_material(i).resource_name == "Inner tent":
+				flap.set_surface_override_material(i,fabric)
+	var tent_frame := Transform3D(Basis(TENT_WIDTH,Vector3.UP,-TENT_DEPTH).orthonormalized(),TENT_ORIGIN)
+	var side := model("watch_side_flap")
+	side.transform = tent_frame
+	flaps.append(side)
+	var furnishings := model("watch_tent_interior")
+	furnishings.name = "TentWritingKit"
+	furnishings.transform = tent_frame
 	var fire:=model("watch_hearth_flame",FIRE)
 	flame=ShaderMaterial.new()
 	flame.shader=preload("res://shaders/watch_fire.gdshader")
 	flame.set_shader_parameter("turbulence",preload("res://assets/models/environment/watch_turbulence.png"))
 	fire.material_override=flame
 	fire.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for station in [Vector4(-5.13,0,-4.63,-1.43),Vector4(-2.62,0,-7.57,PI-.13),Vector4(.09,0,-6.82,2.81),Vector4(-10.6,0,8.4,.61),Vector4(-13.1,0,9.7,1.34)]:
+	var sentries := [
+		Vector4(-5.13,0,-4.63,-1.43), Vector4(-2.62,0,-7.57,PI-.13), Vector4(.09,0,-6.82,2.81),
+		Vector4(-10.6,0,8.4,.61), Vector4(-13.1,0,9.7,1.34),
+		Vector4(-27.8,0,-4.5,-.88), Vector4(-34.6,0,7.25,1.66), Vector4(-34.0,0,19.73,.17)]
+	for station: Vector4 in sentries:
 		var horse: Node3D=(preload("res://assets/models/cavalry_mount.glb") as PackedScene).instantiate()
 		horse.position=Vector3(station.x,station.y,station.z)
 		horse.rotation.y=station.w
@@ -111,7 +141,7 @@ func build_scene() -> void:
 	stations=[
 		{"label":"回营门全景","eye":Vector3(0,1.48,4.5),"focus":Vector3(0,.70,1.09),"via":[Vector3(1.72,1.50,1.16),Vector3(1.69,1.47,3.10)]},
 		{"label":"走近雪地蹄印","eye":Vector3(-.08,.72,1.37),"focus":TRACK,"via":[Vector3(-.75,1.36,3.14)]},
-		{"label":"进帐回望营门","eye":Vector3(1.63,.96,-.11),"focus":Vector3(-1.67,.56,1.05),"via":[Vector3(-.71,1.35,3.10),Vector3(1.63,1.45,3.24),Vector3(1.71,1.52,1.28),Vector3(1.86,1.50,.52),Vector3(1.77,1.20,.49)]}
+		{"label":"进帐回望营门","eye":tent_point(.56,1.14,1.22),"focus":Vector3(-1.51,.57,.83),"via":[Vector3(-.71,1.35,3.10),Vector3(1.63,1.45,3.24),Vector3(1.71,1.52,1.28),Vector3(1.86,1.50,.52),Vector3(1.77,1.20,.49)]}
 	]
 	var nearest := scouts[0].get_parent() as Node3D
 	stations.append({"label":"走近营外守骑", "eye":nearest.to_global(Vector3(.89,1.70,-.59)),
@@ -122,8 +152,18 @@ func build_scene() -> void:
 		"signal":[CORD+Vector3(-.21,.41,.39),CORD,43]
 	}
 	actor_shots={"steppe":PORTRAIT_SHOT}
-	start_camera(48.98)
+	start_camera(OUTDOOR_FOV)
 	pose_witness(false)
+
+func tent_point(across: float,height: float,depth: float) -> Vector3:
+	return TENT_ORIGIN+TENT_WIDTH*across+Vector3.UP*height+TENT_DEPTH*depth
+
+func aim() -> void:
+	var offset := eye-TENT_ORIGIN
+	var width := offset.dot(TENT_WIDTH)
+	var inside := smoothstep(.11,1.22,offset.dot(TENT_DEPTH)) if width>.08 and width<1.65 else 0.
+	camera.fov = OUTDOOR_FOV if speaking_camera else lerpf(OUTDOOR_FOV,INTERIOR_FOV,inside)
+	super.aim()
 
 func next_station() -> int:
 	return 0 if station >= 2 else station + 1

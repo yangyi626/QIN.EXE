@@ -683,8 +683,11 @@ func check_steppe_investigation(game: ContinuousExpedition) -> void:
 	camp.walk_next(true)
 	camp.walk_next(true)
 	check(camp.flaps.all(func(flap: MeshInstance3D): return flap.get_blend_shape_value(0) > .99), "reduced-motion entry gathers both doors and lifts the side curtain in the still frame")
+	check(is_equal_approx(camp.camera.fov,SteppeWatchView.INTERIOR_FOV)
+		and camp.view_3d.has_node("TentWritingKit"), "the inside stop frames the fixed writing kit with the wider lens")
 	camp.restore_station(0)
 	check(camp.flaps.all(func(flap: MeshInstance3D): return flap.get_blend_shape_value(0) < .01), "restoring the approach lowers the curtains")
+	check(is_equal_approx(camp.camera.fov,SteppeWatchView.OUTDOOR_FOV), "returning to the camp restores the exterior framing")
 	camp.restore_station(2)
 	check(camp.gathered == 1.0 and camp.flaps[2].get_blend_shape_value(0) == 1.0, "restoring the inside camera immediately opens its sightline to the hearth")
 	var still_time := camp.elapsed
