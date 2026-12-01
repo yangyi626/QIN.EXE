@@ -18,6 +18,7 @@ MATERIALS = {
     "Mortar": ([.32,.28,.235],"environment/guild_ashlar.jpg",.97,None),
     "Store ashlar": ([.76,.68,.57],"environment/guild_ashlar.jpg",.93,None),
     "Dressings": ([.86,.77,.64],"environment/guild_ashlar.jpg",.90,None),
+    "Yard plaster": ([.65,.53,.41],"environment/roman_wall.jpg",.97,None),
     "Oak frame": ([.39,.29,.20],"surfaces/timber.jpg",.93,None),
     "Split planks": ([.53,.43,.32],"environment/grain_elm.jpg",.92,None),
     "Hessian": ([1.,.96,.91],"environment/guild_hessian.jpg",.96,"environment/guild_hessian_n.jpg"),
@@ -91,6 +92,32 @@ def warehouse_wall(mesh, rng):
         for x in np.linspace(left+.086,right-.086,5):
             mesh.box("Oak frame",(x,(sill+lintel)/2,9.05),(.022,.48,.038),.005)
         mesh.box("Oak frame",(mid,(sill+lintel)/2,9.05),(.49,.041,.04),.005)
+
+def receiving_yard_wall(mesh):
+    # Rebuild the full rear wall with an open gallery above the work yard.
+    z = 10.10
+    mesh.box("Yard plaster",(-5.60,1.217,z),(21.20,2.594,.43),.018)
+    for center, width in [(-10.48,11.44),(3.25,3.50)]:
+        mesh.box("Yard plaster",(center,2.966,z),(width,.972,.43),.018)
+    mesh.box("Dressings",(-1.65,2.44,z),(6.36,.154,.51),.016)
+    for x in [-4.61,1.47]:
+        mesh.box("Store ashlar",(x,2.93,z),(.30,.995,.49),.016)
+    for x in [-14.83,-13.25,2.96,4.65]:
+        mesh.box("Dressings",(x,3.46,z),(.29,.09,.48),.015)
+
+def loading_floor(mesh):
+    # These flags close the upper surface of the loading step beneath the loose sacks.
+    rng = np.random.default_rng(652)
+    for i in range(7):
+        z=6.52+i*.405
+        x=-4.050
+        while x<1.325:
+            width=min(1.33-x,rng.uniform(.45,.81))
+            if 1.33-(x+width)<.17:
+                width=1.33-x
+            mesh.box("Store ashlar",(x+width/2,.237,z),(width-.006,.037,.399),.006,
+                     tint=rng.uniform(.84,1.02))
+            x+=width
 
 
 def lateral_bay(mesh, x, rng):
@@ -251,6 +278,7 @@ def pulley(mesh):
 def warehouse(rng):
     mesh = Geometry()
     warehouse_wall(mesh,rng)
+    receiving_yard_wall(mesh)
     for x in [-4.52,1.24]:
         lateral_bay(mesh,x,rng)
     frame(mesh)
@@ -276,6 +304,7 @@ def warehouse(rng):
         amphora(mesh,-4.07+.27*i,.254,6.94+.14*(i%2),rng.uniform(.56,.84))
     for x,z,s in [(-.53,8.38,1.06),(.68,7.02,1.16),(-3.79,8.39,.83)]:
         box_of_measures(mesh,x,z,.254,s,rng)
+    loading_floor(mesh)
     return mesh
 
 
@@ -335,6 +364,8 @@ def retired_warehouse(material,along,y,seaward):
         return store&(seaward < -6.67)
     if material in {"Elm joinery","Trestle elm"}:
         return store&(seaward < -8.35)&(y<2.45)
+    if material == "Old plaster":
+        return (seaward > -10.36)&(seaward < -9.84)
 
 
 if __name__ == "__main__":

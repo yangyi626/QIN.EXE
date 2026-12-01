@@ -15,6 +15,11 @@ const HULL_TIES := [Vector3(-.38,.599,-.93), Vector3(-.36,.611,.90)]
 const SWELL_A := Vector4(.89,1.17,1.18,.024)
 const SWELL_B := Vector4(1.62,-.61,.94,.014)
 const HOIST_ANCHOR := Vector3(-1.12, 2.92, -6.538)
+const STORE_WINDOW := Vector3(0, 2.675, -8.96)
+const STORE_WINDOW_CENTERS := [-3.545, -1.935, -.325]
+const STORE_LIGHT_SLOPE := Vector2(.542,.86)
+const STORE_BEAM_OFFSET := Vector2(-.087,-.116)
+const STORE_LIGHT_LAYER := 4
 const LEFT_TALLY := Vector3(-.329, .8024, 2.263)
 const RIGHT_TALLY := Vector3(-.105, .8016, 2.077)
 var lifters: MeshInstance3D
@@ -29,7 +34,7 @@ var mirror_lens: Camera3D
 var reflection_clock:=0.0
 
 func build_scene() -> void:
-	model("guild_portico")
+	model("guild_portico").name = "StonePortico"
 	model("guild_accounts")
 	build_storehouse()
 	witness=HeroPerformer.create("shahe")
@@ -59,8 +64,8 @@ func build_scene() -> void:
 	sky.sky_curve=.21
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#d5d5d6")
-	env.ambient_light_energy = .46
+	env.ambient_light_color = Color("#d9d5d2")
+	env.ambient_light_energy = .41
 	env.ambient_light_sky_contribution=0
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	var world:=WorldEnvironment.new()
@@ -68,7 +73,7 @@ func build_scene() -> void:
 	view_3d.add_child(world)
 	var sun:=DirectionalLight3D.new()
 	sun.light_color = Color("#ffe3bf")
-	sun.light_energy = .56
+	sun.light_energy = .67
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 27
 	view_3d.add_child(sun)
@@ -77,9 +82,9 @@ func build_scene() -> void:
 	daylight(Vector3(-1.94, 2.67, 3.89), Vector3(.07, 1.00, 1.83), Color("#ffecdd"), 1.82, 7.0, 42.0)
 	daylight(Vector3(2.54, 2.42, .69), Vector3(.07, 1.20, 1.83), Color("#cbdaf0"), .63, 4.1, 48.0)
 	daylight(quay(-4.60, 2.54, .37), lifters.position + Vector3.UP, Color("#eaded6"), .98, 6.5, 53.0)
-	daylight(quay(-2.60, 2.91, -5.73), quay(-1.54, .68, -7.55), Color("#f3e4d3"), 1.64, 5.9, 48.)
-	daylight(quay(.66, 3.09, -8.79), quay(-1.65, .83, -6.63), Color("#dfd8c8"), .94, 5.5, 49.)
+	daylight(quay(-2.60, 2.91, -5.73), quay(-1.54, .68, -7.55), Color("#f3e4d3"), 1.19, 5.9, 48.)
 	for part in view_3d.find_children("*","GeometryInstance3D",true,false):part.layers=3
+	build_window_light()
 	var surface:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
 	plane.size=Vector2(294,294)
@@ -123,6 +128,48 @@ func build_scene() -> void:
 	actor_shots={"merchant":[Vector3(.14,1.40,3.10),Vector3(-.505,1.215,1.84)],"meng":[Vector3(-.59,1.55,2.85),Vector3(.65,1.36,1.54)]}
 	start_camera(50.23)
 	pose_witness(false)
+
+func build_window_light() -> void:
+	var warehouse := view_3d.get_node("GrainStore") as MeshInstance3D
+	warehouse.layers |= STORE_LIGHT_LAYER
+	hoist_load.layers |= STORE_LIGHT_LAYER
+	hoist_rope.layers |= STORE_LIGHT_LAYER
+	var toward_sun := ALONG*STORE_LIGHT_SLOPE.x + Vector3.UP*STORE_LIGHT_SLOPE.y - SEAWARD
+
+	var beam_shape := BoxMesh.new()
+	# The deep window reveal admits the sun through the lower, landward part of the opening.
+	beam_shape.size = Vector3(.307,.188,2.98)
+	var dust := ShaderMaterial.new()
+	dust.shader = preload("res://shaders/guild_high_window.gdshader")
+	dust.set_shader_parameter("half_extent",beam_shape.size*.5)
+	dust.set_shader_parameter("grille_offset", STORE_BEAM_OFFSET + STORE_LIGHT_SLOPE*.09)
+	# Shear each volume along the same ray as the light that casts the actual grille shadows.
+	var prism := Basis(ALONG,Vector3.UP,toward_sun)
+	for i in STORE_WINDOW_CENTERS.size():
+		var along: float = STORE_WINDOW_CENTERS[i]
+		var aperture := quay(along+STORE_BEAM_OFFSET.x,STORE_WINDOW.y+STORE_BEAM_OFFSET.y,STORE_WINDOW.z)
+		var light := SpotLight3D.new()
+		light.name = "InshoreWindowSun"
+		light.light_color = Color("#ffd6a9")
+		light.light_energy = 2.24
+		light.light_specular = .18
+		light.light_cull_mask = STORE_LIGHT_LAYER
+		light.spot_range = 8.3
+		light.spot_angle = 17.
+		light.spot_attenuation = .61
+		light.shadow_enabled = true
+		light.shadow_bias = .028
+		light.shadow_normal_bias = .32
+		view_3d.add_child(light)
+		light.look_at_from_position(aperture+toward_sun*2.52,aperture)
+		var beam := MeshInstance3D.new()
+		beam.name = "WindowLightShaft%d" % i
+		beam.mesh = beam_shape
+		beam.material_override = dust
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.transform = Transform3D(prism,aperture-toward_sun*beam_shape.size.z*.5)
+		view_3d.add_child(beam)
+	daylight(quay(-1.42,2.71,-8.74),quay(-1.78,.70,-7.54),Color("#f4dabb"),1.10,3.6,48.)
 
 func build_quay() -> void:
 	var deck := model("guild_quay_deck")

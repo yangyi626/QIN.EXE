@@ -699,6 +699,29 @@ func check_steppe_investigation(game: ContinuousExpedition) -> void:
 	for point: Dictionary in game.chapter_play().scenes[0].points:
 		check(camp.proof_views.has(point.proof), "the actual proof ID has a 3D object camera: " + str(point.proof))
 
+func check_guild_windows(guild: MerchantGuildView) -> void:
+	var store := guild.view_3d.get_node("GrainStore") as MeshInstance3D
+	var portico := guild.view_3d.get_node("StonePortico") as MeshInstance3D
+	var masonry := store.mesh.generate_triangle_mesh()
+	var yard := portico.mesh.generate_triangle_mesh()
+	var store_space := store.global_transform.affine_inverse()
+	var yard_space := portico.global_transform.affine_inverse()
+	var open_windows := 0
+	var blocked_lintels := 0
+	for along: float in MerchantGuildView.STORE_WINDOW_CENTERS:
+		# Test between two oak bars, then through solid stone immediately above the same slot.
+		var near := guild.quay(along+.03975,2.805,-8.78)
+		var far := guild.quay(along+.03975,2.805,-10.64)
+		var open_store := masonry.intersect_segment(store_space*near,store_space*far).is_empty()
+		var open_yard := yard.intersect_segment(yard_space*near,yard_space*far).is_empty()
+		if open_store and open_yard:
+			open_windows += 1
+		var rise := Vector3.UP*.24
+		if not masonry.intersect_segment(store_space*(near+rise),store_space*(far+rise)).is_empty():
+			blocked_lintels += 1
+	check(open_windows == 3 and blocked_lintels == 3,
+		"all three warehouse grilles open through both walls and retain their solid lintels")
+
 func check_guild_investigation(game: ContinuousExpedition) -> void:
 	game.new_game()
 	game.prologue.finish()
@@ -720,6 +743,7 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	check(guild != null and guild.lifters.get_blend_shape_count() == 1, "the third chapter opens the guild and its two-person lifting action")
 	if guild == null:
 		return
+	check_guild_windows(guild)
 	var paper := TriangleMesh.new()
 	var accounts := FieldAssets.mesh("guild_accounts")
 	for surface in accounts.get_surface_count():
