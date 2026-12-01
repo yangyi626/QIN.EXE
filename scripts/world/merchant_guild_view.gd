@@ -9,10 +9,13 @@ const WATER := -.70
 const QUAY_ORIGIN := Vector3(2.5884, 0, .22225)
 const ALONG := Vector3(.76113, 0, .64860)
 const SEAWARD := Vector3(.64860, 0, -.76113)
+const HOIST_ANCHOR := Vector3(-1.12, 2.92, -6.538)
 const LEFT_TALLY := Vector3(-.329, .8024, 2.263)
 const RIGHT_TALLY := Vector3(-.105, .8016, 2.077)
 var lifters: MeshInstance3D
 var inspector: HeroPerformer
+var hoist_load: MeshInstance3D
+var hoist_rope: MeshInstance3D
 var ships: Array[MeshInstance3D]=[]
 var water: ShaderMaterial
 var mirror_view: SubViewport
@@ -22,6 +25,7 @@ var reflection_clock:=0.0
 func build_scene() -> void:
 	model("guild_portico")
 	model("guild_accounts")
+	build_storehouse()
 	witness=HeroPerformer.create("shahe")
 	view_3d.add_child(witness)
 	seat_merchant(witness)
@@ -69,6 +73,8 @@ func build_scene() -> void:
 	daylight(Vector3(-1.94, 2.67, 3.89), Vector3(.07, 1.00, 1.83), Color("#ffecdd"), 1.82, 7.0, 42.0)
 	daylight(Vector3(2.54, 2.42, .69), Vector3(.07, 1.20, 1.83), Color("#cbdaf0"), .63, 4.1, 48.0)
 	daylight(quay(-4.60, 2.54, .37), lifters.position + Vector3.UP, Color("#eaded6"), .98, 6.5, 53.0)
+	daylight(quay(-2.60, 2.91, -5.73), quay(-1.54, .68, -7.55), Color("#f3e4d3"), 1.64, 5.9, 48.)
+	daylight(quay(.66, 3.09, -8.79), quay(-1.65, .83, -6.63), Color("#dfd8c8"), .94, 5.5, 49.)
 	for part in view_3d.find_children("*","GeometryInstance3D",true,false):part.layers=3
 	var surface:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
@@ -92,7 +98,7 @@ func build_scene() -> void:
 	stations=[
 		{"label":"返回称量案", "eye":Vector3(0,1.54,4.45), "focus":Vector3(0,.73,1.04),
 		 "via":[quay(-1.42,1.54,-.8),quay(.82,1.54,-1.37),quay(1.36,1.54,-3.62)]},
-		{"label":"去仓门核账", "eye":quay(-3.86,1.51,-5.23), "focus":quay(-5.36,1.14,-1.57),
+		{"label":"去仓门核账", "eye":quay(-3.86,1.51,-5.23), "focus":quay(-1.73,1.47,-7.62),
 		 "via":[quay(-.92,1.54,-5.54),quay(-2.64,1.52,-5.46)]},
 		{"label":"穿廊到码头", "eye":quay(-1.43,1.54,1.70), "focus":Vector3(-.57,1.13,1.93),
 		 "via":[quay(-3.33,1.53,-4.02),quay(-3.36,1.53,-2.13),quay(-1.48,1.54,-1.17)]}
@@ -105,6 +111,39 @@ func build_scene() -> void:
 	actor_shots={"merchant":[Vector3(.14,1.40,3.10),Vector3(-.505,1.215,1.84)],"meng":[Vector3(-.59,1.55,2.85),Vector3(.65,1.36,1.54)]}
 	start_camera(50.23)
 	pose_witness(false)
+
+func build_storehouse() -> void:
+	var timber_basis := Basis(ALONG, Vector3.UP, -SEAWARD).orthonormalized()
+	var warehouse := model("guild_warehouse")
+	warehouse.name = "GrainStore"
+	warehouse.transform = Transform3D(timber_basis, QUAY_ORIGIN)
+	hoist_load = model("guild_hoist_load")
+	hoist_load.name = "SuspendedGrain"
+	hoist_load.basis = timber_basis
+
+	var line := CylinderMesh.new()
+	line.height = 1.0
+	line.top_radius = .0108
+	line.bottom_radius = .0108
+	line.radial_segments = 10
+	line.rings = 0
+	var hemp := StandardMaterial3D.new()
+	hemp.albedo_color = Color("#6f5a41")
+	hemp.albedo_texture = preload("res://assets/models/environment/grain_burlap.jpg")
+	hemp.roughness = .97
+	line.material = hemp
+	hoist_rope = MeshInstance3D.new()
+	hoist_rope.name = "TensionedHoistRope"
+	hoist_rope.mesh = line
+	view_3d.add_child(hoist_rope)
+
+func pose_hoist() -> void:
+	var hook_height := 1.70 + .37 * (.5 - .5 * cos(elapsed * .56))
+	var upper := quay(HOIST_ANCHOR.x, HOIST_ANCHOR.y, HOIST_ANCHOR.z)
+	var hook := quay(HOIST_ANCHOR.x, hook_height, HOIST_ANCHOR.z)
+	hoist_load.position = hook
+	hoist_rope.position = upper.lerp(hook, .5)
+	hoist_rope.scale.y = upper.y - hook.y
 
 static func seat_merchant(actor: HeroPerformer) -> void:
 	var sleeves:=MeshInstance3D.new()
@@ -165,6 +204,7 @@ func pose_witness(speaking: bool) -> void:
 	rest_hands(witness, reading)
 	var lift := smoothstep(-.73, .74, sin(elapsed * .80 - 1.1))
 	lifters.set_blend_shape_value(0, lift)
+	pose_hoist()
 	var reporting := speaking and speaker == "meng"
 	var waybill_gaze := .08 * sin(voice_age * 2.1) if reporting else .0
 	inspector.look_toward(-.12 + .055 * sin(elapsed * .73), .025 + waybill_gaze, 0)

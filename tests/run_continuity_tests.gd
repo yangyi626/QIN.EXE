@@ -806,11 +806,20 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	guild.voice_age = previous_age
 	guild.voice_duration = previous_duration
 	guild.pose_witness(false)
+	var load_start := guild.hoist_load.position
 	var initial_lift := guild.lifters.get_blend_shape_value(0)
 	guild.update_room(2, true, true, false)
 	var raised := guild.lifters.get_blend_shape_value(0)
+	var load_raised := guild.hoist_load.position
 	guild.update_room(.5, false, true, false)
 	check(raised > initial_lift and is_equal_approx(raised, guild.lifters.get_blend_shape_value(0)), "the crew lift together and freeze on pause")
+	var rope_half := Vector3.UP * guild.hoist_rope.scale.y * .5
+	check(load_raised.y > load_start.y + .08 and guild.hoist_load.position == load_raised,
+		"the warehouse load rises on its moving line and stays in place when paused")
+	var anchor := MerchantGuildView.HOIST_ANCHOR
+	check((guild.hoist_rope.position+rope_half).is_equal_approx(guild.quay(anchor.x,anchor.y,anchor.z))
+		and (guild.hoist_rope.position-rope_half).is_equal_approx(guild.hoist_load.position),
+		"the hoist rope stays attached to both the pulley and the suspended load")
 	game.open_questions()
 	check(game.modal_panel.get_node("question_terms").disabled, "the escort agreement is locked before confrontation")
 	game.close_modal()
