@@ -1,10 +1,10 @@
 class_name WestRoadView
 extends FieldInvestigationView
 ## Inspects the same crossing, cart and bank used by the supply column.
-const EYE := Vector3(-1.08,1.22,-4.42)
-const FOCUS := Vector3(.11,-.22,1.8)
-const CREEK_EYE := Vector3(-1.55,-1.28,-2.95)
-const CREEK_FOCUS := Vector3(.04,-.36,1.84)
+const EYE := Vector3(3.67,1.23,-3.29)
+const FOCUS := Vector3(1.53,-.36,1.52)
+const CREEK_EYE := Vector3(-1.13,-1.51,-3.68)
+const CREEK_FOCUS := Vector3(.09,-.56,1.84)
 const ROAD_REPORT := Vector3(.29,.77,-.425)
 const TRADE_MAP := Vector3(-.27,.745,-.429)
 var below_bridge := false
@@ -60,8 +60,8 @@ func set_below_bridge(value: bool) -> void:
 func aim() -> void:
 	var focus := CREEK_FOCUS if below_bridge else FOCUS
 	var eye := CREEK_EYE if below_bridge else EYE
-	camera.fov=44 if below_bridge else 49
-	camera.position=focus+(eye-focus).rotated(Vector3.UP,yaw*(.14 if below_bridge else .39))
+	camera.fov=43.8 if below_bridge else 53.0
+	camera.position=focus+(eye-focus).rotated(Vector3.UP,yaw*(.11 if below_bridge else .29))
 	camera.look_at(focus)
 	if below_bridge:refresh_reflection()
 	project_points()

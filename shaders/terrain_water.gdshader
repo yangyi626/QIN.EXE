@@ -21,6 +21,7 @@ void vertex() {
 }
 void fragment() {
 	float depth=smoothstep(.03,.92,COLOR.r);
+	vec3 mesh_normal=NORMAL;
 	vec2 p=water_xz;
 	float flow=field_time*.69;
 	float ridge=sin(p.y*15.6+p.x*3.6+1.36*sin(dot(p,vec2(1.8,2.4)))-flow);
@@ -37,40 +38,39 @@ void fragment() {
 	if(western_stream){
 		vec2 shoal_uv=(p-vec2(-5.0,-13.0))/vec2(15.0,29.0);
 		vec3 bank=texture(shoal,shoal_uv).rgb;
-		float small=sin(dot(p,vec2(8.1,32.8))+.91*sin(p.x*13.2)-flow*2.5);
-		float crossing=sin(dot(p,vec2(12.7,42.0))+.7*chop+flow*2.8);
-		vec2 bend=vec2(.0032*chop+.0015*small,.0031*ridge+.0021*swell)*(1.0+.80*bank.b);
-		vec3 stones=texture(stream_bed,p*.93+bend*3.2).rgb*vec3(.51,.52,.48);
-		vec3 channel=mix(stones,vec3(.122,.160,.145),depth*.67);
-		float grazing=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.1);
-		vec3 reflected=vec3(.43,.43,.42)+.13*swell;
+		// Water moves down the surveyed chute toward negative Z. The long
+		// eddies are distorted by wakes, while fine ripples fade with distance.
+		vec2 advected=p+vec2(.025*sin(p.y*.90),field_time*.42);
+		vec3 ripples=texture(ripple_texture,advected*vec2(.51,1.08)).rgb;
+		float broad=sin(dot(advected,vec2(2.4,7.85))+1.4*sin(p.x*3.8-p.y*.71)+3.3*ripples.g);
+		float fine=sin(dot(advected,vec2(-8.8,32.0))+3.1*broad);
+		float reach=length(CAMERA_POSITION_WORLD.xz-p);
+		float close_detail=1.0-smoothstep(5.5,28.0,reach);
+		vec2 bend=vec2(.0019*broad+.0015*fine*close_detail,.0025*broad+.0011*(ripples.g-.5))*(1.0+.43*bank.b);
+		vec3 ripple_normal=vec3(.027*broad+.018*(ripples.r-.50),0.0,.024*broad+.020*fine*close_detail);
+		NORMAL=normalize(mesh_normal+mat3(VIEW_MATRIX)*ripple_normal);
+		vec3 stones=texture(stream_bed,p*.94+bend*4.1).rgb*vec3(.53,.53,.47);
+		vec3 channel=mix(stones,vec3(.108,.144,.127),depth*.75);
+		float fresnel=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.1);
+		vec3 reflected=mix(vec3(.322,.304,.278),vec3(.49,.507,.518),fresnel);
 		if(reflect_bridge && distance(mirror_eye,CAMERA_POSITION_WORLD)<.02) {
 			vec3 sky_bank=texture(bridge_mirror,clamp(vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+bend,vec2(.002),vec2(.998))).rgb;
-			reflected=mix(reflected,sky_bank,1.0-smoothstep(.05,.45,abs(level-reflection_level)));
+			reflected=mix(reflected,sky_bank,1.0-smoothstep(.03,.43,abs(level-reflection_level)));
 		}
-		vec3 distant=texture(ripple_texture,p*vec2(.80,1.47)+bend).rgb;
-		float far_weight=smoothstep(9.0,25.0,length(CAMERA_POSITION_WORLD.xz-p));
-		float glint=smoothstep(.82,1.0,ridge)*smoothstep(.35,.91,chop)*(.40+.60*small*small);
-		vec3 water_color=mix(channel,reflected,.22+.50*grazing);
-		water_color*=1.0-.31*bank.r;
-		float lacing=bank.g*(.46+.29*small+.19*crossing);
-		float churn=smoothstep(.12,.56,slope);
-		lacing+=churn*.34*smoothstep(.45,.89,chop+ridge*.32)*smoothstep(-.1,.8,small);
-		float riffle=texture(ripple_texture,p*vec2(.46,.91)+vec2(.0,flow*.032)+bend).g;
-		float crest=smoothstep(.53,.73,riffle+.13*small)*(.35+.65*grazing);
-		water_color=mix(water_color,distant,.26*far_weight)+vec3(.15,.15,.14)*glint+vec3(.11,.12,.11)*crest;
-		water_color=mix(water_color,vec3(.79,.79,.72),clamp(lacing,0.0,.72));
-		// The reflected canyon has already been lit. Light the submerged gravel
-		// separately, with an overcast sky contribution in the open upper reach.
+		vec3 water_color=mix(channel,reflected,.15+.60*fresnel);
+		water_color*=1.0-.33*bank.r;
+		float crest=smoothstep(.35,.83,ripples.g+.096*fine+.14*broad);
+		float wake=bank.g*(.32+.40*crest)+bank.b*.065*crest;
+		float broken_water=smoothstep(.15,.63,slope)*smoothstep(.52,.82,ripples.b+.12*broad);
+		float lace=clamp(wake+broken_water*.29,0.0,.66);
+		water_color=mix(water_color,vec3(.74,.74,.68),lace);
+		float glimmer=smoothstep(.66,.95,ripples.g+.14*fine)*close_detail*(.20+.80*fresnel);
+		water_color+=vec3(.067,.064,.057)*glimmer;
 		float open_reach=smoothstep(1.8,6.3,p.y);
-		float sky_fill=(.22+.18*far_weight)*grazing*open_reach;
-		vec3 surface=mix(water_color,vec3(.71,.71,.68),sky_fill);
-		ALBEDO=channel*.22;
-		vec3 eye_ray=normalize(CAMERA_POSITION_WORLD-vec3(p.x,level,p.y));
-		float valley_light=pow(max(dot(eye_ray,normalize(vec3(-.18,.13,1.0))),0.0),13.0);
-		float broken_glare=.73+.18*chop+.09*small+.22*glint;
-		float sky_path=open_reach*(1.0-.78*smoothstep(8.0,14.0,p.y));
-		EMISSION=surface*.89+vec3(.24,.25,.245)*valley_light*broken_glare*sky_path;
-		ROUGHNESS=.32;SPECULAR=.46;
+		vec3 surface=mix(water_color,vec3(.62,.64,.65),.20*fresnel*open_reach);
+		ALBEDO=channel*.28;
+		EMISSION=surface*.79;
+		ROUGHNESS=.25+.22*lace;
+		SPECULAR=.54;
 	}
 }

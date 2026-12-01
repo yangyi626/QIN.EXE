@@ -415,6 +415,29 @@ def creek():
             wet_stones.append((x0,z0,radius*.84))
             bedrock(m,rng,x0,z0,base,max(.17,wl-base+rng.uniform(.025,.095)),radius,radius*.65,
                     angle=rng.uniform(-.4,.4),sides=15,beds=3,shade=.73)
+    # The viewpoint stands on the shelf north of the bridge. Fractured plates
+    # follow its edge; their buried bases leave the east wheel approach alone.
+    shelves=[(2.49,-2.85,.38,.72,.43,.32),(2.62,-2.28,.27,.57,.49,-.29),
+             (2.38,-1.77,.22,.51,.39,.21),(3.02,-2.66,.17,.48,.32,-.12),
+             (2.78,-3.32,.17,.61,.32,.38),(2.11,-1.50,.17,.40,.30,-.47)]
+    for x0,z0,high,radius,depth,angle in shelves:
+        slab=Geometry()
+        base=ground(x0,z0)-.125
+        bedrock(slab,rng,x0,z0,base,high,radius,depth,angle=angle,
+                sides=13,beds=2,shade=rng.uniform(.76,.91))
+        drift=rng.uniform(-.082,.082)
+        for points,_,uv,colours,faces in slab.parts[STONE]:
+            p=points.copy()
+            rise=np.clip((p[:,1]-base)/high,0,1)
+            p[:,1]+=rise*(drift+.19*(p[:,0]-x0)-.16*(p[:,2]-z0))
+            p[:,0]+=.084*rise
+            m.add(STONE,p,faces,uv,colours)
+    for _ in range(48):
+        x0=rng.uniform(2.3,3.91)
+        z0=rng.uniform(-3.80,-1.49)
+        radius=rng.uniform(.044,.122)
+        bedrock(m,rng,x0,z0,ground(x0,z0)-.023,radius*.69,radius,radius*.73,
+                angle=rng.uniform(0,pi),sides=9,beds=1,shade=rng.uniform(.73,.94))
     # A baked flow map follows stones in this very mesh. Channels store the contact
     # shadow, broken water just upstream, and the curved wake below each stone.
     from PIL import Image
@@ -462,6 +485,11 @@ def bridge():
                 m.tube(HEMP,[(x,deck(x)+.15,z),(x+.015,deck(x)+.10,z+.014),(x+.026,deck(x)+.06,z+.01)], [.01,.008,.003],5)
         for j,z in enumerate([-.61,0,.61]):
             timber(m,OAK,(start,deck(start)-.13,z),(end,deck(end)-.13,z),.21,.20,342+9*side+j)
+    # One older cross-span tie remains below the broken road surface. Repair keeps
+    # it in place and fits the new deck stringers above it.
+    timber(m,OAK,(-1.71,deck(-1.71)-.305,.29),(.21,deck(.21)-.298,.38),.135,.153,453,wet=True)
+    for x in [-1.48,-.14]:
+        tie(m,(x,deck(x)-.31,.30),"y",.085,.094,36)
     for j,x in enumerate([-2.65,-1.44,1.52,2.81]):
         y=deck(x)
         for edge in [-1,1]:
@@ -507,6 +535,11 @@ def bridge():
         # A broken plank pinned to the far stringer slumps into the opening.
         p=np.array([x-direction*.055,deck(x)-.015,.61])
         timber(m,OAK,p,p+[direction*.16,-.31,-.66],.135,.057,750 if direction>0 else 728)
+        # A retained wedge of a split board lies lower than the undamaged floor.
+        for i,z in enumerate([-.36,.15,.45]):
+            tip=np.array([x+direction*(.106+.023*i),deck(x)-.085-.045*i,z-.033])
+            stump=np.array([x-direction*.073,deck(x)-.034,z])
+            timber(m,BREAK,stump,tip,.064-.01*i,.025,920+i+8*int(direction>0))
         for z in [-.78,.78]:
             t=np.linspace(0,1,19)
             line=np.stack((x+direction*(.027+.09*np.sin(t*2.7)),deck(x)+.19-.48*t,z+.056*np.sin(2.6*t)),-1)
@@ -522,8 +555,37 @@ def bridge():
     export_mesh(MODELS/"yumen_deck_board.glb",m,WOOD)
 
 
+def upstream_ranges():
+    """Build the valley returns seen beyond the timber uprights from the creek."""
+    ranges=Geometry()
+    rows=[
+        (27.,5.1,[.79,.72,.67],[0,1.3,3.85,5.37,4.92,3.32,4.36,5.8,5.2,0]),
+        (41.,7.3,[.76,.71,.70],[0,1.0,3.90,5.09,6.87,6.32,5.95,7.1,6.7,0]),
+        (58.,8.8,[.70,.68,.74],[0,1.54,4.3,7.0,8.5,7.81,8.73,9.2,9.38,0]),
+    ]
+    stations=[.6,3.2,5.3,7.5,9.2,12.7,15.7,18.4,26.9,39.]
+    mats={}
+    for row,(station,spread,tint,heights) in enumerate(rows):
+        name=f"Upstream range {row+1}"
+        mats[name]=(tint,"environment/yumen_distant_rock.jpg",.98,None)
+        x,t=np.meshgrid(np.linspace(stations[0],stations[-1],157),np.linspace(-1.78,1.78,63))
+        z=station+spread*t+.35*np.sin(.41*x+row)+1.13*np.cos(.16*x-row)
+        shoulder=x+1.3*t+.26*np.sin(2.2*t)
+        crest=np.interp(shoulder,stations,heights)
+        profile=np.maximum(0.,1.-abs(t)*(.60+.08*np.cos(x*.19+row)))**1.29
+        joints=np.abs(np.sin(.59*x+.43*t+row))**4
+        flutes=(.13*np.cos(x*2.09+.72*t)-.43*joints+.19*np.sin(.91*x+t))
+        tapered=smooth(stations[0],2.9,x)*(1.-smooth(32,39,x))
+        y=-.82+tapered*profile*(crest+flutes)
+        tone=np.clip(.97-.16*joints+.084*np.sin(1.3*z-.3*x),.67,1.)
+        p=np.stack([x,y,z],-1)
+        ranges.grid(name,p,np.stack([x*.17,z*.17],-1),tint=tone.ravel()[:,None],reverse=True)
+    export_mesh(MODELS/"yumen_upstream_ranges.glb",ranges,mats)
+
+
 if __name__=="__main__":
     edge_colours()
     canyon()
     creek()
     bridge()
+    upstream_ranges()

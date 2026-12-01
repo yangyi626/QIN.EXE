@@ -350,6 +350,8 @@ func activate_court_room(region: String,place: String) -> void:
  court_room.size=Vector2(1010,568)
  court_room.z_index=7
  canvas.add_child(court_room)
+ # GUI hit testing follows the control order, independently of the draw layers.
+ canvas.move_child(court_room,shell.get_index())
  court_room.station_changed.connect(refresh_court_walk)
 
 func build_court_navigation() -> void:

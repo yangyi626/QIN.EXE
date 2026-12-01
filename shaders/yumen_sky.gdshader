@@ -14,8 +14,8 @@ void sky(){
 	vec3 sky_color=mix(base,texture(western_clouds,clamp(uv,vec2(0.0),vec2(1.0))).rgb,amount);
 	if(canyon_day) {
 		float grey=dot(sky_color,vec3(.29,.58,.13));
-		vec3 air=mix(vec3(.85,.81,.78),vec3(.48,.58,.71),smoothstep(-.02,.60,d.y));
-		sky_color=mix(mix(vec3(grey),sky_color,.28),air,.53);
+		vec3 air=mix(vec3(.85,.815,.787),vec3(.45,.61,.79),smoothstep(.035,.53,d.y));
+		sky_color=mix(mix(vec3(grey),sky_color,.45),air,.50);
 	}
 	COLOR=sky_color;
 }

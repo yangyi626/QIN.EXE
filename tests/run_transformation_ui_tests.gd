@@ -11,6 +11,21 @@ func button(id: String) -> Button:
   if is_instance_valid(b) and b.is_visible_in_tree() and b.get_meta("action_id","")==id:return b
  return null
 
+func click_on_screen(id: String) -> void:
+ var control:=button(id)
+ check(is_instance_valid(control),"visible control "+id)
+ if control==null:return
+ var target:=control.get_global_transform_with_canvas()*(control.size*.5)
+ var mouse:=InputEventMouseMotion.new()
+ mouse.position=target
+ root.push_input(mouse,true)
+ for pressed in [true,false]:
+  var event:=InputEventMouseButton.new()
+  event.button_index=MOUSE_BUTTON_LEFT
+  event.pressed=pressed
+  event.position=target
+  root.push_input(event,true)
+
 func verify_original(question: String,id: String) -> void:
  button("question:"+question).pressed.emit()
  await process_frame
@@ -58,8 +73,14 @@ func run() -> void:
  game.resume_game()
  check(game.court_room is GrainStoreView and "receipt" in game.view["known"],"saves predating the question identifier recover the physical investigation")
  var saved_before_walk:=game.core.export_save()
- button("court_place:road").pressed.emit();button("court_walk").pressed.emit()
- check((game.court_room as WestRoadView).below_bridge and game.core.export_save()==saved_before_walk,"the creek view uses the actual Yumen crossing and does not affect chapter progress")
+ await process_frame
+ click_on_screen("court_place:road")
+ await process_frame
+ check(game.court_room is WestRoadView,"the road button receives pointer input over the 3D room")
+ click_on_screen("court_walk")
+ await process_frame
+ var crossing:=game.court_room as WestRoadView
+ check(crossing!=null and crossing.below_bridge and game.core.export_save()==saved_before_walk,"the creek view uses the actual Yumen crossing and does not affect chapter progress")
  game.open_decree();await process_frame
  check(button("seal")!=null and game.modal=="decree","new shell exposes the real authored decree review")
  game.review_decree();await process_frame

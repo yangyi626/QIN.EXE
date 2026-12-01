@@ -129,7 +129,7 @@ static func add_landscape(board: TerrainBoard) -> void:
 			landmark.set_surface_override_material(surface,surveyed)
 		board.add_child(landmark)
 		board.camera_obstacles.append(landmark.mesh.generate_triangle_mesh())
-	for model in ["yumen_gorge","yumen_overlook","yumen_merchant_track","yumen_gallery_watch"]:
+	for model in ["yumen_gorge","yumen_overlook","yumen_merchant_track","yumen_gallery_watch","yumen_upstream_ranges"]:
 		board.static_models.get_or_add(model,[]).append(Transform3D.IDENTITY)
 	board.static_models.get_or_add("yumen_survey_cart",[]).append(survey_cart_pose())
 	board.instance("caravan_camel",surface_at(TRADER),.35,2.63)
@@ -174,6 +174,13 @@ static func add_landscape(board: TerrainBoard) -> void:
 			Vector3(-.94,0,10.44),Vector3(-.86,0,10.50),Vector3(3.55,0,8.96),Vector3(3.48,0,8.83)]:
 		if height(tuft.x,tuft.z) < -0.34:continue
 		board.instance("yumen_bunchgrass",tuft,scatter.randf_range(.52,.91),scatter.randf()*TAU)
+	# Dry tufts occupy the shelves above the near bank, clear of the cart lane.
+	for tuft: Vector4 in [Vector4(3.47,0,-2.63,.64),Vector4(3.22,0,-2.76,.44),
+			Vector4(2.05,0,-2.04,.41),Vector4(2.47,0,-1.72,.38),Vector4(3.59,0,-1.79,.43),
+			Vector4(2.51,0,-3.66,.55),Vector4(3.44,0,-3.65,.37),Vector4(-2.68,0,-3.35,.58)]:
+		var position:=Vector3(tuft.x,0,tuft.z)
+		var bearing:=fposmod(tuft.x*1.79+tuft.z*.86,TAU)
+		board.instance("yumen_bunchgrass",position,tuft.w,bearing,.006)
 	# Exposed stones at the ford sit partly below the water or soil to which they belong.
 	for stone: Vector4 in [Vector4(.149,.129,12.76,.684),Vector4(1.927,.231,14.224,.348),
 			Vector4(.903,.164,13.074,.125),Vector4(1.119,.183,13.379,.157),Vector4(2.15,.266,14.474,.145),

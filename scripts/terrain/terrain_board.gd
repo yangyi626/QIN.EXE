@@ -155,8 +155,8 @@ func build_lighting(overlook_light: bool) -> void:
 		env.sky.sky_material=clouds
 		env.sky_rotation=Vector3.ZERO
 		env.fog_density=0.0013
-		env.ambient_light_energy=0.56
-		env.ambient_light_color=Color("#d3c8bb")
+		env.ambient_light_energy=0.47 if overlook_light else 0.56
+		env.ambient_light_color=Color("#c9ccd2") if overlook_light else Color("#d3c8bb")
 		env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	if definition["id"]=="markets":
 		var sky:=ProceduralSkyMaterial.new()
@@ -225,8 +225,9 @@ func build_lighting(overlook_light: bool) -> void:
 		sunlight.light_energy=0.51
 		sunlight.rotation_degrees=Vector3(-34,-34,0)
 	if overlook_light:
-		sunlight.rotation_degrees=Vector3(-39,129,0)
-		sunlight.light_color=Color("#f8e7ce")
+		sunlight.rotation_degrees=Vector3(-31,-62,0)
+		sunlight.light_color=Color("#ffe6cf")
+		sunlight.light_energy=.64
 	if definition["id"]=="markets":
 		sunlight.light_color=Color("#fff0d7")
 		sunlight.light_energy=.79
@@ -456,6 +457,18 @@ func batch(id: String,transforms: Array) -> MultiMeshInstance3D:
 	if is_instance_valid(europe_valley) and id in ["europe_stream_boulder","europe_stream_slab"]:
 		item.material_override = europe_valley.creek_stone
 	if western_pass and id in ["yumen_bridge_abutments","yumen_survey_cart","yumen_gallery_watch"]:item.layers=3
+	if western_pass and id in ["yumen_gorge","yumen_upstream_ranges"]:
+		var dressed:=mm.mesh.duplicate() as ArrayMesh
+		for surface in dressed.get_surface_count():
+			var stone:=dressed.surface_get_material(surface).duplicate() as StandardMaterial3D
+			stone.uv1_triplanar=true
+			stone.uv1_triplanar_sharpness=5.0
+			stone.uv1_scale=Vector3.ONE*(.39 if id=="yumen_gorge" else .13)
+			dressed.surface_set_material(surface,stone)
+		mm.mesh=dressed
+		if id=="yumen_upstream_ranges":
+			item.layers=3
+			item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if definition["id"] in ["monsoon","americas"]:item.layers=MonsoonValley.REFLECTION_LAYER
 	add_child(item)
 	return item

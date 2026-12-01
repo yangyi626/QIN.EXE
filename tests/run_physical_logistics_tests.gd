@@ -154,6 +154,10 @@ func run() -> void:
  else:check(false,"the gallery carries its wind-driven standards")
  b.paused=was_paused;b.reduced_motion=no_motion
  var crossing:=b.node_position("bridge")
+ var trestle_survey:=FieldAssets.mesh("yumen_bridge_abutments").generate_triangle_mesh()
+ var tie_hit:=trestle_survey.intersect_segment(Vector3(-.72,.29,.335),Vector3(-.72,-.16,.335))
+ check(not tie_hit.is_empty() and tie_hit.position.y<.19 and tie_hit.position.y>-.14,
+  "the retained timber spans the broken joint below the wheel deck")
  var parked_contact:=true
  for side in [-1,1]:
   var tire:=YumenPass.cart_point(Vector3(.033,-.012,side*YumenPass.WAGON_TRACK*.5))
