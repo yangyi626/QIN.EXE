@@ -10,9 +10,14 @@ const CHARTER := Vector3(1.05,.863,.62)
 const WAX_CENTER := Vector3(.066,.048,.045)
 const LETTER_TRAVEL := .132
 var witness: Node3D
-var head: Node3D
+var head: MeshInstance3D
 var lids: MeshInstance3D
+var mouth: MeshInstance3D
 var writing_arm: MeshInstance3D
+var blue_delegate: Node3D
+var red_delegate: Node3D
+var blue_pose: MeshInstance3D
+var red_pose: MeshInstance3D
 var letter: MeshInstance3D
 var ochre_letter: MeshInstance3D
 var desk_frame: Node3D
@@ -36,6 +41,15 @@ func person(model: PackedScene,where: Vector3,angle: float) -> Node3D:
 	body.rotation.y=angle
 	add_child(body)
 	return body
+
+func delegate(model: PackedScene,where: Vector3,angle: float,garment: String) -> Node3D:
+	var actor:=person(model,where,angle)
+	for part in ["Robe","LeftArm","RightArm"]:
+		(actor.get_node(part) as MeshInstance3D).hide()
+	var pose:=prop(garment,Vector3.ZERO)
+	pose.name="ListeningPose"
+	pose.reparent(actor,false)
+	return actor
 
 func _ready() -> void:
 	apply_stone(prop("roman_council_hall",Vector3.ZERO))
@@ -75,6 +89,21 @@ func build_furnishings() -> void:
 	witness=person(preload("res://assets/models/roman_secretary.glb"),SEAT,-.57)
 	head=witness.get_node("Head")
 	head.rotation.y=-.12
+	var face:=ShaderMaterial.new()
+	face.shader=preload("res://shaders/roman_scribe_skin.gdshader")
+	face.set_shader_parameter("portrait",preload("res://assets/models/environment/roman_clerk_skin.jpg"))
+	for surface in head.mesh.get_surface_count():
+		var skin:=head.mesh.surface_get_material(surface) as StandardMaterial3D
+		if skin.resource_name in ["Head Scribe skin","Head Scribe neck"]:
+			head.set_surface_override_material(surface,face)
+		elif skin.resource_name=="Head Scribe eyes":
+			var eyes:=skin.duplicate() as StandardMaterial3D
+			eyes.metallic_specular=.24
+			eyes.roughness=.44
+			head.set_surface_override_material(surface,eyes)
+	mouth=prop("roman_scribe_mouth",Vector3.ZERO)
+	mouth.reparent(head,false)
+	mouth.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	lids=head.get_node("Lids")
 	lids.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for surface in lids.mesh.get_surface_count():
@@ -92,13 +121,27 @@ func build_furnishings() -> void:
 	ochre_letter=prop("roman_ochre_letter",Vector3(.367,0,.023),.095)
 	ochre_letter.reparent(desk_frame,false)
 	ochre_letter.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	person(preload("res://assets/models/roman_delegate_blue.glb"),Vector3(-3.36,0,-4.52),.39)
-	person(preload("res://assets/models/roman_delegate_red.glb"),Vector3(-2.33,0,-4.57),.11)
+	blue_delegate=delegate(preload("res://assets/models/roman_delegate_blue.glb"),
+		Vector3(-3.36,0,-4.52),.39,"roman_delegate_blue_pose")
+	red_delegate=delegate(preload("res://assets/models/roman_delegate_red.glb"),
+		Vector3(-2.33,0,-4.57),.11,"roman_delegate_red_pose")
+	blue_pose=blue_delegate.get_node("ListeningPose")
+	red_pose=red_delegate.get_node("ListeningPose")
+	pose_listeners(0.,0.)
 
 func present_letter(amount: float) -> void:
 	reach=clampf(amount,0.,1.)
 	writing_arm.set_blend_shape_value(0,reach)
 	letter.position.z=reach*LETTER_TRAVEL
+
+func pose_listeners(time: float,attention: float) -> void:
+	blue_pose.set_blend_shape_value(0,attention)
+	var red_attention:=attention*(.71+.15*sin(time*1.7))
+	red_pose.set_blend_shape_value(0,red_attention)
+	var blue_head:=blue_delegate.get_node("Head") as Node3D
+	var red_head:=red_delegate.get_node("Head") as Node3D
+	blue_head.rotation=Vector3(.025+.053*attention,.09+.36*attention,.013)
+	red_head.rotation=Vector3(-.026+.039*red_attention,.22-.47*red_attention,-.026)
 
 func letter_pair_center() -> Vector3:
 	return desk_frame.transform*(letter.position.lerp(ochre_letter.position,.5)+Vector3(0,.034,.008))

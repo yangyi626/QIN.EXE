@@ -140,6 +140,8 @@ func update_world_reaction(cue: Dictionary) -> void:
 		(scene_back as CommandTentView).respond(cue)
 	elif scene_back is MonsoonInfirmaryView:
 		(scene_back as MonsoonInfirmaryView).respond(cue)
+	elif scene_back is RomanCouncilView:
+		(scene_back as RomanCouncilView).respond(cue)
 
 func show_conversation() -> void:
 	clear(conversation)

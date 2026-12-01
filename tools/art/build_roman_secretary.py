@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from gltf_mesh import Geometry, export_mesh, normalized
+from witness_mouth import build_mouth
 
 MODELS = Path(__file__).resolve().parents[2] / "assets/models"
 TAU = 2*np.pi
@@ -412,6 +413,70 @@ def write_glb(path,doc,binary):
     temporary.replace(path)
 
 
+def scribe_mouth():
+    # The portrait's front UVs are registered to the retained MakeHuman head.
+    # Sample the actual triangle plane at each lip vertex so the animated panel follows the face.
+    raw=(MODELS/"roman_secretary.glb").read_bytes()
+    size=struct.unpack_from("<I",raw,12)[0]
+    doc=json.loads(raw[20:20+size])
+    payload=raw[28+size:]
+
+    def read(index,width):
+        item=doc["accessors"][index]
+        view=doc["bufferViews"][item["bufferView"]]
+        fmt={5126:"<f4",5123:"<u2",5125:"<u4"}[item["componentType"]]
+        offset=view.get("byteOffset",0)+item.get("byteOffset",0)
+        return np.frombuffer(payload,fmt,item["count"]*width,offset).reshape(-1,width)
+
+    head=next(m for m in doc["meshes"] if m["name"]=="Head")
+    skin=next(p for p in head["primitives"] if doc["materials"][p["material"]]["name"]=="Head Scribe skin")
+    faces=read(skin["indices"],1).reshape(-1,3)
+    uv=read(skin["attributes"]["TEXCOORD_0"],2)[faces]*[1000,914]
+    positions=read(skin["attributes"]["POSITION"],3)[faces]
+    inside=(uv[:,:,0].min(1)<598)&(uv[:,:,0].max(1)>402)&(uv[:,:,1].min(1)<663)&(uv[:,:,1].max(1)>602)
+    a,b,c=uv[inside].transpose(1,0,2)
+    e,f=b-a,c-a
+    det=e[:,0]*f[:,1]-e[:,1]*f[:,0]
+    valid=np.abs(det)>.000001
+    a,e,f,det=a[valid],e[valid],f[valid],det[valid]
+    triangles=positions[inside][valid]
+
+    def sample_plane(picture):
+        d=picture[:,None,:]-a
+        s=(d[:,:,0]*f[:,1]-d[:,:,1]*f[:,0])/det
+        t=(e[:,0]*d[:,:,1]-e[:,1]*d[:,:,0])/det
+        weights=np.stack([1-s-t,s,t],-1)
+        margin=weights.min(-1)
+        pts=np.einsum("ijk,jkl->ijl",weights,triangles)
+        score=np.where(margin>=-1e-5,pts[:,:,2]+1,margin)
+        index=score.argmax(1)
+        return pts[np.arange(len(index)),index],margin.max(1)>=-1e-5
+
+    def project(x,row,depth):
+        picture=np.stack([x+501,row],-1)
+        samples=picture.reshape(-1,2)
+        selected,found=sample_plane(samples)
+        if not found.all():
+            # The donor has a slight gap at the lip seam. Bridge it from the nearby lip planes.
+            top,top_found=sample_plane(samples[~found]-[0,5])
+            bottom,bottom_found=sample_plane(samples[~found]+[0,5])
+            if not (top_found & bottom_found).all():
+                raise ValueError("The fitted lip extends beyond the donor mouth.")
+            selected[~found]=(top+bottom)*.5
+        selected=selected.reshape(x.shape+(3,))
+        selected[...,2]+=depth
+        return selected,picture/[1000,914]
+
+    def bounds(x):
+        u=np.clip(x/86.,-1,1)
+        arc=(1-u*u)**1.13
+        mid=628.8+5.4*u*u+.6*u
+        return mid,arc,mid-3.5-15.0*arc,mid+3.2+25.0*arc
+
+    build_mouth(MODELS/"roman_scribe_mouth.glb","environment/roman_clerk_skin.jpg",86.,
+                bounds,project,(6.0,23.0),(.00108,.00145),(.92,.96,.98))
+
+
 def detach_letters():
     # The two originals are separate props; leave the charter and its ink on the shared table.
     path=MODELS/"roman_writing_table.glb"
@@ -532,6 +597,7 @@ if __name__=="__main__":
         export_mesh(parts/"Lids.glb",eyelids(0),MATERIALS,poses={"Blink":eyelids(1)})
         export_mesh(parts/"Hair.glb",cropped_hair(),MATERIALS)
         pack_scribe(parts)
+    scribe_mouth()
     export_mesh(MODELS/"roman_sealed_letter.glb",sealed_roll(),MATERIALS)
     export_mesh(MODELS/"roman_ochre_letter.glb",sealed_roll(amber=True),MATERIALS)
     detach_letters()

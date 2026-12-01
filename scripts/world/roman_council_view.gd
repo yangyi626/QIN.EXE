@@ -10,6 +10,9 @@ var elapsed:=0.0
 var at_desk:=false
 var gesture:=0.0
 var offering:=false
+var voice_actor: String
+var voice_age:=0.0
+var attention:=0.0
 
 func build_scene() -> void:
 	hall=RomanCouncil.new()
@@ -44,6 +47,16 @@ func stage_cue(cue: Dictionary,reduced_motion: bool) -> void:
 	var question: String=cue.get("question_id","")
 	if question in ["letters","voting","charter"]:
 		set_desk(question=="letters",reduced_motion)
+
+func respond(cue: Dictionary) -> void:
+	voice_actor=cue.get("actor","")
+	voice_age=0.0
+
+func stop_court_cue() -> void:
+	super.stop_court_cue()
+	voice_actor=""
+	hall.mouth.set_blend_shape_value(0,0.)
+	view_3d.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func next_label() -> String:
 	return "回议约厅" if at_desk else "走近递信案"
@@ -112,6 +125,11 @@ func update_room(delta: float,active: bool,motion: bool,speaking: bool) -> void:
 	if not motion and (gesture!=float(offering) or hall.lids.get_blend_shape_value(0)>0.0):
 		set_offering(offering,true)
 		hall.lids.set_blend_shape_value(0,0.0)
+	if not motion and (attention>0.0 or hall.mouth.get_blend_shape_value(0)>0.0):
+		attention=0.
+		hall.mouth.set_blend_shape_value(0,0.)
+		hall.pose_listeners(0.,0.)
+		view_3d.render_target_update_mode=SubViewport.UPDATE_ONCE
 	super.update_room(delta,active,motion,speaking)
 
 func project_points() -> void:
@@ -133,6 +151,12 @@ func point_at(id: String) -> Vector3:
 
 func animate_scene(delta: float,speaking: bool) -> void:
 	elapsed+=delta
+	var talking:=speaking and voice_actor=="roman"
+	voice_age+=delta
+	var speech:=clampf(.33+.31*sin(voice_age*14.)+.22*sin(voice_age*21.2),0.,1.) if talking else 0.
+	hall.mouth.set_blend_shape_value(0,speech)
+	attention=move_toward(attention,1.0 if speaking and at_desk else 0.0,delta*1.3)
+	hall.pose_listeners(elapsed,attention)
 	var previous:=gesture
 	gesture=move_toward(gesture,1.0 if offering else 0.0,delta*1.12)
 	if previous!=gesture:

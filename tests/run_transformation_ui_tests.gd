@@ -162,7 +162,21 @@ func run() -> void:
  check(game.court_room is RomanCouncilView and game.court_room.at_desk,"the question reframes the moving letter at its handover desk")
  button("court_walk").pressed.emit()
  button("question:letters").pressed.emit()
- check((game.court_room as RomanCouncilView).at_desk,"asking the same question again returns to the letter handover after walking away")
+ var council:=game.court_room as RomanCouncilView
+ check(council.at_desk,"asking the same question again returns to the letter handover after walking away")
+ council.update_room(.08,true,true,true)
+ check(council.hall.mouth.get_blend_shape_value(0)>.50 and
+  council.hall.blue_pose.mesh!=council.hall.red_pose.mesh and
+  council.hall.blue_pose.get_blend_shape_value(0)>0.,
+  "the scribe speaks and the distinct listener meshes respond during the handover")
+ council.respond({"actor":"meng"})
+ council.update_room(.08,true,true,true)
+ check(is_zero_approx(council.hall.mouth.get_blend_shape_value(0)),
+  "another actor's cue leaves the scribe's mouth closed")
+ council.update_room(.01,true,false,true)
+ check(is_zero_approx(council.hall.blue_pose.get_blend_shape_value(0)) and
+  is_zero_approx(council.hall.red_pose.get_blend_shape_value(0)),
+  "reduced motion restores the authored listening poses")
  finish_operation(campaign,["autonomy:yes","trade:yes","review:yes","garrison:no"])
  game.begin_chapter(5);button("continue_court").pressed.emit()
  await verify_original("soundings","soundings")

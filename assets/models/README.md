@@ -42,7 +42,7 @@ Create an original material texture square for the foreground road of this perio
 
 [议约大厅原画](../expedition/roman_archive.jpg)确定门洞、柱廊、递信桌和使节的站位。行军目的地与调查入口共用厅堂、使节、案桌、表决蜡板与自治约章。问话标记依三维物件投影。山谷设定、砌石、牧草、橡叶、山景与书记官面部参考均为本项目制作；人物面部基础网格沿用前述 MakeHuman 版本。
 
-书记官沿用本项目 MakeHuman 来源的脸部和手部拓扑。案前近景设定依原有厅堂原画补绘，作为衣褶、握持和肤色取样依据。运行 `python3 tools/art/build_roman_secretary.py`（NumPy、Pillow）可重建完整的 `roman_secretary.glb`。文件包含衣袍、头部、发束、可眨动的眼睑和带递信形变的手臂。红封密函是独立网格 `roman_sealed_letter.glb`，红封从原案桌单独拆出，琥珀色封印和约章保留在原位。场景根据同一动作进度移动信卷、手指和取证位置。[案前近景设定](../../docs/art/roman-secretary-letter.jpg)
+书记官沿用本项目 MakeHuman 来源的脸部和手部拓扑。案前近景设定依原有厅堂原画补绘，作为衣褶、握持和肤色取样依据。运行 `python3 tools/art/build_roman_secretary.py`（NumPy、Pillow）可重建完整的 `roman_secretary.glb`。文件包含衣袍、头部、发束、可眨动的眼睑和带递信形变的手臂。朱封和赭封分别使用独立网格 `roman_sealed_letter.glb` 和 `roman_ochre_letter.glb`。场景根据同一动作进度移动朱封、手指和取证位置，赭封留案供对照。脚本也从头模已有面部三角面取样，生成有内腔的 `roman_scribe_mouth.glb`。门边两位见证人的衣袍、站姿和听证形变用 `python3 tools/art/build_roman_delegates.py` 重建。[案前近景设定](../../docs/art/roman-secretary-letter.jpg)
 
 水道桥近景使用[拱腹与渠墩设定](../../docs/art/europe-aqueduct-undercroft.jpg)。这张设定以原有河谷图为参考补绘，保留了秋日来光和浅色石灰岩。石灰华底色另以 ImageGen 生成为正视、匀光的孔隙岩样。运行 `python3 tools/art/build_europe_aqueduct.py`（NumPy、Pillow）会从岩样生成细部法线，并重建拱券、三种支承构件、两种溪石与两种岸草。潮痕按场景水位计算，墩身风化按各自的坡面高度计算。第五章运输观景进入「水道桥下」后可点「走到墩脚」近看，再点「仰看拱腹」返回。
 

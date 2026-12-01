@@ -10,7 +10,7 @@ def mouth_cut(angle, x, y, half_width, bounds):
     return np.where(np.abs(angle)<np.pi/2, cut, 100.)
 
 
-def build_mouth(path, texture, half_width, bounds, project, opening, relief):
+def build_mouth(path, texture, half_width, bounds, project, opening, relief, tint=(1,1,1)):
     def pose(amount):
         margin = half_width+2
         x,v=np.meshgrid(np.linspace(-margin,margin,63),np.linspace(0,1,19))
@@ -30,7 +30,7 @@ def build_mouth(path, texture, half_width, bounds, project, opening, relief):
         return mesh
 
     materials={
-        "Lips":([1,1,1],texture,.83,None),
+        "Lips":(tint,texture,.83,None),
         "Mouth interior":([.036,.011,.009],None,.94,None),
     }
     export_mesh(path,pose(0),materials,poses={"Speak":pose(1)})
