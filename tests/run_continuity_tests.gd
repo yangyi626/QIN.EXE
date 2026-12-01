@@ -412,6 +412,7 @@ func check_antarctic_archive(game: ContinuousExpedition) -> void:
 
 func check_council_gesture(room: ParadoxCourtView) -> void:
 	var bench:=room.council
+	check(bench.meng.joints["Head"].mesh==FieldAssets.mesh("meng_quay_registered_head"),"the final council uses the same re-sculpted face as the guild")
 	room.respond({"actor":"meng","text":"请逐项具名复核，再收回权限。"})
 	room.update_room(.57,true,true,true)
 	check(bench.lift>.99 and bench.slip.position.is_equal_approx(ParadoxCouncil.RAISED),"Meng raises the signed slip on his spoken cue")
@@ -713,6 +714,52 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 			if touching:
 				break
 		check(touching, side + " rendered finger surface contacts the physical account leaf")
+	var robe := guild.witness.joints["SeatedSleeves"] as MeshInstance3D
+	check(robe.get_blend_shape_count() == 2 and guild.witness.joints["RightArm"].mesh == null and guild.witness.joints["RightForearm"].mesh == null, "Shahe wears continuous cloth in place of the two rigid sleeves")
+	MerchantGuildView.rest_hands(guild.witness,.024)
+	check(is_equal_approx(robe.get_blend_shape_value(0),1.0) and is_zero_approx(robe.get_blend_shape_value(1)), "the sleeve follows the forward slide of the right hand")
+	MerchantGuildView.rest_hands(guild.witness,-.024)
+	check(is_equal_approx(robe.get_blend_shape_value(1),1.0) and is_zero_approx(robe.get_blend_shape_value(0)), "the sleeve follows the return of the right hand")
+	MerchantGuildView.rest_hands(guild.witness,0.0)
+	var chosen_head := guild.witness.joints["Head"] as MeshInstance3D
+	check(chosen_head.mesh == FieldAssets.mesh("shahe_registered_head"), "the playable guild uses the re-sculpted head under its original pose rig")
+	var previous_clock := guild.elapsed
+	var previous_speaker := guild.speaker
+	var previous_age := guild.voice_age
+	var previous_duration := guild.voice_duration
+	guild.elapsed = 4.61-.72+.115
+	guild.speaker = "merchant"
+	guild.voice_age = .05
+	guild.voice_duration = 1.5
+	guild.pose_witness(true)
+	check(guild.witness.joints["LeftLid"].get_blend_shape_value(0)>.99 and guild.witness.joints["RightLid"].get_blend_shape_value(0)>.99, "both new lids follow the conversation blink")
+	check(guild.witness.joints["Mouth"].get_blend_shape_value(0)>.5, "the new mouth moves during the same dialogue")
+	guild.elapsed = previous_clock
+	guild.speaker = previous_speaker
+	guild.voice_age = previous_age
+	guild.voice_duration = previous_duration
+	guild.pose_witness(false)
+	var armor_parts := {"Robe":"cuirass", "LeftArm":"left_arm", "RightArm":"right_arm",
+		"StandingHem":"hem", "LeftForearm":"forearm", "RightForearm":"forearm"}
+	var wears_quay_armor := true
+	for joint in armor_parts:
+		if guild.inspector.joints[joint].mesh != FieldAssets.mesh("meng_guild_"+armor_parts[joint]):
+			wears_quay_armor = false
+	check(wears_quay_armor, "the playable guild loads dedicated plates and cuffs on the existing articulated joints")
+	check(guild.inspector.joints["Head"].mesh==FieldAssets.mesh("meng_quay_registered_head"),"the guild loads the head fitted to the guild costume study")
+	var wrist_before := guild.inspector.grip("Right").global_position
+	var shoulder_before := guild.inspector.joints["RightArm"].quaternion
+	guild.speaker = "meng"
+	guild.voice_age = .84
+	guild.voice_duration = 1.5
+	guild.pose_witness(true)
+	check(guild.inspector.grip("Right").global_position.distance_to(wrist_before)>.035
+		and not guild.inspector.joints["RightArm"].quaternion.is_equal_approx(shoulder_before),
+		"the witness reaches toward the waybill with the replacement shoulder attached")
+	guild.speaker = previous_speaker
+	guild.voice_age = previous_age
+	guild.voice_duration = previous_duration
+	guild.pose_witness(false)
 	var initial_lift := guild.lifters.get_blend_shape_value(0)
 	guild.update_room(2, true, true, false)
 	var raised := guild.lifters.get_blend_shape_value(0)

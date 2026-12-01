@@ -26,6 +26,10 @@ func build_scene() -> void:
 	view_3d.add_child(witness)
 	seat_merchant(witness)
 	inspector = HeroPerformer.create("meng_quay")
+	var armor := {"Robe":"cuirass","LeftArm":"left_arm","RightArm":"right_arm","StandingHem":"hem",
+		"LeftLeg":"trousers","RightLeg":"trousers","LeftForearm":"forearm","RightForearm":"forearm"}
+	for piece in armor:
+		(inspector.joints[piece] as MeshInstance3D).mesh=FieldAssets.mesh("meng_guild_"+armor[piece])
 	inspector.position = Vector3(.667, -.012, 1.51)
 	inspector.rotation.y = -.87
 	inspector.scale = Vector3.ONE * .947
@@ -101,6 +105,14 @@ func build_scene() -> void:
 	pose_witness(false)
 
 static func seat_merchant(actor: HeroPerformer) -> void:
+	var robe:=MeshInstance3D.new()
+	robe.name="SeatedSleeves"
+	robe.mesh=FieldAssets.mesh("shahe_seated_robe")
+	for side in ["Left","Right"]:
+		for suffix in ["Arm","Forearm"]:
+			(actor.joints[side+suffix] as MeshInstance3D).mesh=null
+	actor.add_child(robe)
+	actor.joints["SeatedSleeves"]=robe
 	actor.position = Vector3(-.535, -.295, 1.825)
 	actor.rotation.y = .91
 	actor.sit()
@@ -109,6 +121,10 @@ static func seat_merchant(actor: HeroPerformer) -> void:
 static func rest_hands(actor: HeroPerformer, reading: float) -> void:
 	var to_actor := actor.transform.affine_inverse()
 	var right_target := RIGHT_TALLY + Vector3(reading, 0, -reading)
+	var robe := actor.joints.get("SeatedSleeves") as MeshInstance3D
+	if is_instance_valid(robe) and robe.get_blend_shape_count()==2:
+		robe.set_blend_shape_value(0,clampf(reading/.024,0,1))
+		robe.set_blend_shape_value(1,clampf(-reading/.024,0,1))
 	actor.reach("Right", to_actor * right_target - Vector3(.011, -.034, .142), Vector3(.43, 1.08, .04))
 	actor.reach("Left", to_actor * LEFT_TALLY - Vector3(-.011, -.034, .142), Vector3(-.45, 1.06, .10))
 
@@ -136,14 +152,17 @@ func aim() -> void:
 
 func pose_witness(speaking: bool) -> void:
 	var talking:=speaking and speaker=="merchant"
-	face_pose(talking, .19 + .046 * sin(elapsed * .7), .085 + .036 * cos(elapsed))
+	# He looks toward the questioner before returning his eyes to the tally.
+	var gaze := -.32 if talking else -.14
+	face_pose(talking, gaze + .047 * sin(elapsed * .7), .062 + .034 * cos(elapsed))
 	# Both hands lie palm-down. While speaking, his right fingers slide along the ruled entries.
 	var reading := .024 * sin(voice_age * 2.2) if talking else 0.0
 	rest_hands(witness, reading)
 	var lift := smoothstep(-.73, .74, sin(elapsed * .80 - 1.1))
 	lifters.set_blend_shape_value(0, lift)
 	var reporting := speaking and speaker == "meng"
-	inspector.look_toward(-.14 + .06 * sin(elapsed * .73), .13 + .05 * cos(elapsed * .89), 0)
+	var waybill_gaze := .08 * sin(voice_age * 2.1) if reporting else .0
+	inspector.look_toward(-.12 + .055 * sin(elapsed * .73), .025 + waybill_gaze, 0)
 	var blink := maxf(0, 1.0 - absf(fmod(elapsed + 1.72, 5.37) - .11) / .10)
 	for lid in ["LeftLid", "RightLid"]:
 		(inspector.joints[lid] as MeshInstance3D).set_blend_shape_value(0, blink)
@@ -152,9 +171,9 @@ func pose_witness(speaking: bool) -> void:
 	# One hand hangs alongside his coat, the other follows his spoken account toward the waybill.
 	inspector.reach("Left", Vector3(-.214, .958, .095), Vector3(-.47,1.15,-.12))
 	inspector.grip("Left").rotate_object_local(Vector3.RIGHT, 1.31)
-	var gesture := .065 * sin(voice_age * 2.2) if reporting else 0.0
-	inspector.reach("Right", Vector3(.216, 1.021 + gesture, .223), Vector3(.43, 1.12, .03))
-	inspector.grip("Right").rotate_object_local(Vector3.RIGHT, .83 - gesture * 1.8)
+	var gesture := smoothstep(-.55,.8,sin(voice_age*1.8)) if reporting else 0.0
+	inspector.reach("Right", Vector3(.203, .993 + .076*gesture, .182+.080*gesture), Vector3(.40,1.14,.055))
+	inspector.grip("Right").rotate_object_local(Vector3.RIGHT, .83 - gesture * .21)
 	for i in ships.size():
 		ships[i].position.y=WATER+.016*sin(elapsed*.97+i*2.1)
 		ships[i].rotation.z=.014*sin(elapsed*.76+i*1.61)

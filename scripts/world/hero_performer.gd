@@ -31,8 +31,18 @@ static func create(role: String) -> HeroPerformer:
 			pendents.add_child(row)
 			row.position=Vector3(0,.3819,edge)-pendents.position
 			performer.curtain_rows.append(row)
+	if role=="shahe":
+		(performer.joints["Head"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_registered_head")
+		(performer.joints["LeftLid"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_left_lid")
+		(performer.joints["RightLid"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_right_lid")
+		(performer.joints["Mouth"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_mouth")
 	if role=="meng_quay":
-		(performer.joints["Head"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_yi_head")
+		var head:=performer.joints["Head"] as MeshInstance3D
+		head.mesh=FieldAssets.mesh("meng_quay_registered_head")
+		head.position.y-=.022
+		(performer.joints["LeftLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_left_lid")
+		(performer.joints["RightLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_right_lid")
+		(performer.joints["Mouth"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_mouth")
 	if performer.joints.has("SittingHem"):
 		performer.joints["SittingHem"].hide()
 	return performer

@@ -125,10 +125,10 @@ func face_pose(talking: bool,yaw_head: float,pitch_head: float) -> void:
 	var articulation:=clampf(.37+.35*sin(12.7*voice_age)+.25*sin(20.6*voice_age),0,1) if talking and voice_age<voice_duration else 0.0
 	(witness.joints["Mouth"] as MeshInstance3D).set_blend_shape_value(0,articulation)
 
-func show_proof_object(id: String,parent: Control,annotation: bool=false) -> bool:
+func show_proof_object(id: String,parent: Control,annotation: bool=false,rect:=Rect2(995,219,370,363)) -> bool:
 	if not proof_views.has(id):return false
 	var shot: Array=proof_details.get(id,proof_views[id]) if annotation else proof_views[id]
-	still_view(parent,Rect2(995,219,370,363),shot[0],shot[1],shot[2])
+	still_view(parent,rect,shot[0],shot[1],shot[2])
 	return true
 
 func update_room(delta: float,active: bool,motion: bool,speaking: bool) -> void:

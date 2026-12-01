@@ -27,6 +27,20 @@ func run() -> void:
  check(game.decree_reviewed() and button("seal").text.contains("按住"),"reviewed decree redraws into actual hold-to-seal rather than a stale review button")
  var draft: Dictionary=game.view["draft"].duplicate(true);game.close_modal();game.core.confirm(draft["id"],draft["revision"]);await process_frame
  check(game.mode=="operation" and game.core.state["grain"]==2100,"new shell reaches unresolved actual operation after once-only seal")
+ var order_before_view:=game.core.export_save()
+ button("field_observation").pressed.emit();await process_frame
+ var overlook:=game.observation
+ check(game.modal=="field_observation" and is_instance_valid(overlook) and overlook.terrain.western_pass,"the actual sealed order opens the authored Yumen terrain")
+ check(game.board.paused and game.world_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"viewing terrain suspends the deployment board")
+ var angle: float=overlook.terrain.orbit_angle
+ var turn:=InputEventMouseMotion.new();turn.button_mask=MOUSE_BUTTON_MASK_RIGHT;turn.relative=Vector2(130,12)
+ overlook.move_camera(turn)
+ check(not is_equal_approx(angle,overlook.terrain.orbit_angle),"the new terrain view accepts orbit input")
+ button("observation_reset").pressed.emit()
+ check(overlook.terrain.camera.position.distance_to(YumenPass.EYE)<.01,"reset returns to the authored Yumen camera")
+ var escape:=InputEventKey.new();escape.pressed=true;escape.keycode=KEY_ESCAPE
+ game._input(escape);await process_frame
+ check(game.modal.is_empty() and game.observation==null and game.world_view.render_target_update_mode==SubViewport.UPDATE_ALWAYS and game.core.export_save()==order_before_view,"returning releases the terrain and preserves the full operation")
  game.select_site("bridge");game.deploy_tool("builders","bridge");game.deploy_tool("guard","camp");await process_frame
  check(game.board.current.state["escort"] and game.board.items.has("dynamic_escort"),"physical deployment appears as actual guard models")
  game.open_plan_details();await process_frame
@@ -45,5 +59,25 @@ func run() -> void:
  check(game.mode=="world" and button("camp")!=null,"world retains an always-reachable entry to every recruit")
  game.open_camp();await process_frame
  check(button("camp:zhangqian")!=null or button("adviser:zhangqian")!=null,"authored first recruit is exposed in the shared camp adapter")
- game.close_modal();game.show_title();game.queue_free();await create_timer(1).timeout
+ game.close_modal()
+ var campaign:=game.core as TransformationCampaign
+ game.begin_chapter(1);campaign.finish_intro();campaign.propose("steady")
+ var second:Dictionary=campaign.state["draft"]
+ campaign.confirm(second["id"],second["revision"])
+ campaign.act("inspect","north")
+ for plan in ["patrol_north:watch","reserve:east","pledge:yes"]:campaign.act("configure",plan)
+ campaign.act("launch")
+ for i in 3:campaign.act("advance")
+ campaign.return_to_map()
+ game.begin_chapter(2);button("continue_court").pressed.emit();await process_frame
+ var guild:=game.court_room as MerchantGuildView
+ check(guild!=null and guild.inspector.joints["Head"].mesh==FieldAssets.mesh("meng_quay_registered_head"),"the normal market audience uses the revised animated guild")
+ button("question:ledger").pressed.emit();await process_frame
+ check(game.court_room==guild and guild.speaker=="merchant","asking the merchant retains the room and uses its reply camera")
+ button("proof:ledger").pressed.emit();await process_frame
+ var readers:=game.modal_panel.find_children("*","SubViewport",true,false)
+ check(readers.size()==1 and readers[0].world_3d==guild.view_3d.find_world_3d(),"the authored ledger opens a camera in the original physical room")
+ button("accept_proof").pressed.emit();await process_frame
+ check("ledger" in game.view["known"] and game.court_room==guild and not is_instance_valid(readers[0]),"accepting the proof records it and releases the inset")
+ game.show_title();game.queue_free();await create_timer(1).timeout
  print("Transformation UI acceptance: %d passed, %d failed"%[passed,failed]);quit(0 if failed==0 else 1)

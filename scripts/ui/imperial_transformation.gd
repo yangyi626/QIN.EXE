@@ -5,6 +5,11 @@ var shell: Control
 var mode:="title"
 var world_view: SubViewport
 var board: TransformationBoard
+const FieldObservation := preload("res://scripts/ui/field_observation.gd")
+var observation: FieldObservation
+var court_room: InvestigationWalk
+var court_room_region:=""
+var court_room_line:=""
 var world_image: TextureRect
 var world_container: Control
 var selected_site:=""
@@ -82,6 +87,8 @@ func current_court() -> String:
 
 func clear_shell() -> void:
  if not is_instance_valid(shell):return
+ release_observation()
+ if mode!="court":release_court_room()
  if is_instance_valid(video):video.stop()
  clear(shell);world_image=null;audio_caption=null;scene_picture=null;site_buttons.clear()
  if is_instance_valid(world_view):world_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -205,13 +212,7 @@ func show_capabilities() -> void:
 
 func show_court() -> void:
  mode="court";clear_shell();var chapter:=core.chapter();var phase: String=view["phase"]
- if not is_instance_valid(court_movie):
-  court_movie=ChronicleMovie.new();court_movie.position=Vector2(0,100);court_movie.size=Vector2(1010,568);court_movie.z_index=7;canvas.add_child(court_movie)
- court_movie.show()
- var clip: String="court_"+chapter["id"]
- if not FileAccess.file_exists("res://assets/chronicle/"+clip+".ogv"):clip=""
- if court_movie_region!=chapter["id"] or court_movie.clip.is_empty() and not clip.is_empty():
-  court_movie_region=chapter["id"];court_movie.open(clip,current_court())
+ show_court_stage(chapter["id"],phase)
  panel_at(shell,Vector2.ZERO,Vector2(1440,100),Color("#0b161a"))
  paragraph(chapter["time"]+" / "+chapter["region"],Vector2(28,15),Vector2(1030,25),16,JADE)
  paragraph(TransformationOperation.TITLES[chapter["id"]],Vector2(26,48),Vector2(1040,49),29,GOLD)
@@ -226,6 +227,13 @@ func show_court() -> void:
  var speech:=ScrollContainer.new();speech.position=Vector2(208,681);speech.size=Vector2(1180,49);speech.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;shell.add_child(speech)
  var spoken:=text_at(speech,line["text"],Vector2.ZERO,Vector2(1150,0),25 if preference_panel.large_subtitles else 20);spoken.custom_minimum_size.x=1150
  play_line(line)
+ if is_instance_valid(court_room):
+  var key: String=line["actor"]+"|"+line["text"]
+  if key!=court_room_line:
+   court_room_line=key
+   court_room.respond(line)
+  var walk:=button(shell,"court_walk",court_room.next_label(),Vector2(802,616),Vector2(193,39),walk_court)
+  walk.disabled=court_room.travelling
  if phase in ["intro","reversal"]:
   paragraph(chapter_cause(chapter["id"])if phase=="intro"else"当事人的回答已留下。原件和实际部署，仍然需要你亲自核对。",Vector2(1040,279),Vector2(365,232),21)
   button(shell,"continue_court","开始御前质询 →"if phase=="intro"else"继续追问与决断 →",Vector2(1036,547),Vector2(374,67),func():if phase=="intro":perform(core.finish_intro())
@@ -253,6 +261,54 @@ func show_court() -> void:
  button(shell,"decree","展诏 · 选择要兑现的办法 →",Vector2(945,750),Vector2(466,48),open_decree,true)
  if chapter["id"]=="paradox":button(shell,"council","听在场名臣议权",Vector2(1036,638),Vector2(374,33),open_council)
 
+func show_court_stage(region: String,phase: String) -> void:
+ if phase in ["audience","reversal"] and region in ["markets","paradox"]:
+  if is_instance_valid(court_movie):court_movie.hide()
+  if is_instance_valid(court_room) and court_room_region==region:return
+  release_court_room()
+  if region=="markets":
+   court_room=MerchantGuildView.new()
+  else:
+   var council:=ParadoxCourtView.new()
+   council.truth_secured=bool(view["flags"].get("truth_key",false))
+   court_room=council
+  court_room_region=region
+  court_room.position=Vector2(0,100)
+  court_room.size=Vector2(1010,568)
+  court_room.z_index=7
+  canvas.add_child(court_room)
+  court_room.station_changed.connect(refresh_court_walk)
+  return
+ release_court_room()
+ if not is_instance_valid(court_movie):
+  court_movie=ChronicleMovie.new();court_movie.position=Vector2(0,100);court_movie.size=Vector2(1010,568);court_movie.z_index=7;canvas.add_child(court_movie)
+ court_movie.show()
+ var clip: String="court_"+region
+ if not FileAccess.file_exists("res://assets/chronicle/"+clip+".ogv"):clip=""
+ if court_movie_region!=region or court_movie.clip.is_empty() and not clip.is_empty():
+  court_movie_region=region;court_movie.open(clip,current_court())
+
+func release_court_room() -> void:
+ if not is_instance_valid(court_room):return
+ court_room.hide()
+ court_room.view_3d.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ court_room.queue_free()
+ court_room=null
+ court_room_region=""
+ court_room_line=""
+
+func walk_court() -> void:
+ if not is_instance_valid(court_room):return
+ court_room.voice_age=court_room.voice_duration
+ court_room.speaking_camera=false
+ court_room.walk_next(preference_panel.reduced_motion)
+
+func refresh_court_walk() -> void:
+ var walk:=shell.get_node_or_null("court_walk") as Button
+ if is_instance_valid(walk) and is_instance_valid(court_room):
+  walk.text=court_room.next_label()
+  walk.disabled=court_room.travelling
+
 func chapter_cause(id: String) -> String:
  return {"west":"统一六国以后，秦的征发体系走到陌生的远路。赵明凭旧图催军，实收簿却只有132份。先问清差额，再让粮抵达。","steppe":"西域粮路已经留下可靠签收。下一段经过草原，粮车的位置清楚了，夜里谁来袭、谁肯示警，仍要你决定怎样守。","markets":"守住边地以后，军队走到港口。秦的护航与签收有了价值，商人的船、仓与风险也是真实的。怎样让双方肯履约？","monsoon":"商路让补给穿过海港，也让人群和疫水连在一起。现在要把运输能力变成清水与隔离，才能为更远航程留下船和人。","europe":"清水和商运让驻军能够久留。可是长久的秩序要靠各方愿意执行的约；三方利益不同，刀兵无法替你写出共同承诺。","americas":"商路、清水与共同守望已经建立。现在把这些优势装上同一艘船：风带、载重与淡水会共同决定能否抵达新洲。","paradox":"天下网络已由你亲手建起。青铜台上的光纹，是2076要接管的权限链。它确实更快；最后要验证的是，人是否仍能叫停。"}.get(id,"")
 
@@ -278,7 +334,10 @@ func open_proof(id: String) -> void:
  panel_at(modal_panel,Vector2(115,145),Vector2(1210,536),Color("#d5c19b"))
  text_at(modal_panel,proof["title"],Vector2(151,174),Vector2(1127,62),32,Color("#342b21"))
  text_at(modal_panel,proof["source"],Vector2(151,255),Vector2(1120,49),19,Color("#66513b"))
- var body:=text_at(modal_panel,proof["text"],Vector2(151,333),Vector2(1120,200),28,Color("#342b21"));body.size=Vector2(1120,200)
+ var physical:=is_instance_valid(court_room) and court_room.show_proof_object(id,modal_panel,false,Rect2(975,220,319,352))
+ var width:=805.0 if physical else 1120.0
+ var body:=text_at(modal_panel,proof["text"],Vector2(151,333),Vector2(width,248),26,Color("#342b21"))
+ body.size=Vector2(width,248)
  button(modal_panel,"accept_proof","把这份原件留在案中",Vector2(469,704),Vector2(854,61),func():var id_copy:=modal_payload;close_modal();perform(core.inspect(id_copy,int(view["revision"]))),true)
  button(modal_panel,"close_modal","合上，尚不采信",Vector2(115,704),Vector2(327,61),close_modal)
 func attach_world() -> void:
@@ -351,10 +410,55 @@ func show_operation() -> void:
  var log: String="先点地点，看见原有条件。预测不会替你完成部署。"
  if not op.state["log"].is_empty():log="\n".join(op.state["log"].slice(maxi(0,op.state["log"].size()-2)))
  paragraph(log,Vector2(39,728),Vector2(1350,63),18)
+ if FieldObservation.VIEWS.has(op.kind):
+  button(shell,"field_observation","实地观景",Vector2(709,26),Vector2(135,39),open_field_observation)
  button(shell,"order_record","诏令与案卷",Vector2(857,26),Vector2(187,39),show_order_record)
  if op.state["permission"] and op.state["status"]=="planning":button(shell,"automate","已授权 · 2076自动部署",Vector2(1045,119),Vector2(364,35),func():perform((core as TransformationCampaign).act("delegate")))
  if not selected_tool.is_empty():paragraph("手中："+op.tool_name(selected_tool)+" · 点地点部署；Esc收回",Vector2(35,193),Vector2(970,25),16,GOLD)
  build_site_targets(op)
+
+func open_field_observation() -> void:
+ var region: String=core.chapter()["id"]
+ var chapters: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/expedition_play.json"))["chapters"]
+ if not chapters.has(region):return
+ dragging_tool=false
+ show_modal("field_observation")
+ world_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ panel_at(modal_panel,Vector2(92,14),Vector2(1256,777),Color("#0d181c"))
+ observation=FieldObservation.new()
+ modal_panel.add_child(observation)
+ observation.open(chapters[region],preference_panel.reduced_motion)
+ var landscape:=TextureRect.new()
+ landscape.texture=observation.get_texture()
+ landscape.position=Vector2(112,68)
+ landscape.size=Vector2(1216,684)
+ landscape.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ landscape.mouse_filter=Control.MOUSE_FILTER_STOP
+ modal_panel.add_child(landscape)
+ landscape.gui_input.connect(observation.move_camera)
+ var heading:=text_at(modal_panel,"",Vector2(112,25),Vector2(1020,38),23,GOLD)
+ text_at(modal_panel,"右键环视 · 滚轮缩放",Vector2(112,756),Vector2(450,30),16,JADE)
+ var show_heading:=func():heading.text=core.chapter()["region"]+" · "+observation.views()[observation.view_index]
+ show_heading.call()
+ if observation.views().size()>1:
+  button(modal_panel,"observation_next","下一机位",Vector2(952,701),Vector2(114,40),func():observation.next_view();show_heading.call())
+ button(modal_panel,"observation_reset","复位镜头",Vector2(1076,701),Vector2(110,40),func():observation.reset_view();show_heading.call())
+ button(modal_panel,"close_modal","返回部署",Vector2(1196,701),Vector2(118,40),close_modal,true)
+
+func release_observation() -> void:
+ if not is_instance_valid(observation):return
+ observation.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ observation.queue_free()
+ observation=null
+
+func close_modal() -> void:
+ var was_observing:=modal=="field_observation"
+ var had_physical_proof:=modal=="proof" and is_instance_valid(court_room)
+ if was_observing:release_observation()
+ super.close_modal()
+ if had_physical_proof:clear(modal_panel)
+ if was_observing and is_instance_valid(world_image):
+  world_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 
 func deployment_summary(op: TransformationOperation) -> String:
  var parts: Array[String]=[]
@@ -438,7 +542,7 @@ func show_prediction() -> void:
  button(modal_panel,"close_modal","知道依据与未知，回去亲自部署 →",Vector2(172,647),Vector2(1090,51),close_modal,true)
 
 func _input(event: InputEvent) -> void:
- if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and not selected_tool.is_empty():
+ if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and modal.is_empty() and not selected_tool.is_empty():
   selected_tool="";dragging_tool=false;show_operation();get_viewport().set_input_as_handled();return
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and dragging_tool:
   dragging_tool=false
@@ -517,8 +621,16 @@ func _process(delta: float) -> void:
   var pause_button:=shell.get_node_or_null("pause")as Button
   if pause_button!=null:pause_button.text="继续"if paused and modal.is_empty()else"暂停"
  update_targets()
+ if is_instance_valid(court_room):
+  if mode!="court":
+   release_court_room()
+  else:
+   var speaking:=court_room.actor_shots.has(court_room.speaker) and court_room.voice_age<court_room.voice_duration and not preference_panel.reduced_motion
+   court_room.update_room(delta,modal.is_empty() and not paused,not preference_panel.reduced_motion,speaking)
  if is_instance_valid(court_movie):
-  court_movie.visible=mode=="court";court_movie.is_paused=paused or preference_panel.reduced_motion;court_movie.suspended=not modal.is_empty()
+  court_movie.visible=mode=="court" and not is_instance_valid(court_room)
+  court_movie.is_paused=paused or preference_panel.reduced_motion or not court_movie.visible
+  court_movie.suspended=not modal.is_empty()
  if is_instance_valid(board):board.paused=paused or not modal.is_empty();board.reduced_motion=preference_panel.reduced_motion
  if is_instance_valid(video):video.is_paused=paused or not modal.is_empty()
  if demo_active and mode=="demo" and not paused:
