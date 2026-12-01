@@ -2,10 +2,12 @@ class_name MonsoonInfirmaryView
 extends FieldInvestigationView
 ## The evidence remains in the same infirmary and at the same landing used by the marching column.
 const VIEWS := [
-	[Vector3(4.56,1.45,3.92),Vector3(0,-.36,1.42),"回看军医营"],
-	[Vector3(2.05,-.38,4.13),Vector3(.15,-.87,2.62),"看药船吃水"],
-	[Vector3(-.89,-.26,4.31),Vector3(-1.34,-.78,2.18),"沿水线看湿岸"],
+	[MonsoonValley.EYE,MonsoonValley.AIM,MonsoonValley.FOV,"回到上岸石径"],
+	[Vector3(2.05,-.38,4.13),Vector3(.15,-.87,2.62),48.,"看药船吃水"],
+	[Vector3(-.89,-.26,4.31),Vector3(-1.34,-.78,2.18),48.,"沿水线看湿岸"],
+	[Vector3(-1.03,1.48,4.93),Vector3(-.32,.77,1.14),49.,"走近候诊帐"],
 ]
+const TRIAGE_STATION := 3
 var viewpoint := 0
 var showing_sample := false
 var dialogue_active := false
@@ -43,17 +45,21 @@ func build_scene() -> void:
 	}
 
 func aim() -> void:
-	var target: Vector3 = VIEWS[viewpoint][1]
-	var origin: Vector3 = VIEWS[viewpoint][0]
-	var focus:=MonsoonValley.on_veranda(target.x,target.y,target.z)
-	var eye:=MonsoonValley.on_veranda(origin.x,origin.y,origin.z)
-	var regular_eye:=focus+(eye-focus).rotated(Vector3.UP,yaw*.72)
+	var focus: Vector3=VIEWS[viewpoint][1]
+	var eye: Vector3=VIEWS[viewpoint][0]
+	if viewpoint==TRIAGE_STATION:
+		focus=MonsoonValley.at_triage(focus)
+		eye=MonsoonValley.at_triage(eye)
+	elif viewpoint!=0:
+		focus=MonsoonValley.on_veranda(focus.x,focus.y,focus.z)
+		eye=MonsoonValley.on_veranda(eye.x,eye.y,eye.z)
+	var regular_eye:=focus+(eye-focus).rotated(Vector3.UP,yaw*(.34 if viewpoint==TRIAGE_STATION else .72))
 	var physician:=board.monsoon_valley.physician
 	var desk_eye:=Vector3(.41,1.88,2.62).lerp(Vector3(.23,1.72,1.98),hands_shot)
 	var desk_focus:=Vector3(-.064,1.020,.26).lerp(Vector3(-.17,.871,.60),hands_shot)
 	camera.position=regular_eye.lerp(physician.to_global(desk_eye),sample_shot)
 	camera.look_at(focus.lerp(physician.to_global(desk_focus),sample_shot),Vector3.UP)
-	camera.fov=lerpf(48.,lerpf(44.,38.,hands_shot),sample_shot)
+	camera.fov=lerpf(VIEWS[viewpoint][2],lerpf(44.,38.,hands_shot),sample_shot)
 	board.monsoon_valley.update_reflection(camera,sample_shot<.96)
 	project_points()
 
@@ -64,7 +70,7 @@ func set_viewpoint(index: int) -> void:
 	view_3d.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func next_label() -> String:
-	return VIEWS[(viewpoint+1)%VIEWS.size()][2]
+	return VIEWS[(viewpoint+1)%VIEWS.size()][3]
 
 func walk_next(_reduce_motion: bool) -> void:
 	stop_court_cue()
@@ -118,7 +124,9 @@ func animate_scene(delta: float,speaking: bool) -> void:
 	var detail:=smoothstep(.35,1.02,gesture_time)*(1.-smoothstep(2.95,3.72,gesture_time)) if raising else 0.
 	if sample_shot!=target or sampling!=reach or hands_shot!=detail or physician.pouring.visible!=pouring:
 		hands_shot=detail
-		sample_shot=move_toward(sample_shot,target,delta*2.7)
+		# The tent is beyond the trees. A cut to the sampling desk keeps the
+		# close-up from passing through branches or the roof during a question.
+		sample_shot=target if viewpoint==TRIAGE_STATION else move_toward(sample_shot,target,delta*2.7)
 		sampling=move_toward(sampling,reach,delta*(1.01 if raising else 1.8))
 		physician.present(smoothstep(.10,1.,sampling),pouring)
 		aim()

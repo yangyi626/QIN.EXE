@@ -143,7 +143,7 @@ def ring_rows(m,mat,controls,fold=.016,seat=False,neck=False):
     m.grid(mat,surf,uv(a/TAU*4.5,t[:,None]*3.6))
     return surf
 
-def torso(m,seated,kind):
+def torso(m,seated,kind,collar=None):
     mat=LINEN if kind=="clerk" else SILK
     if seated:
         lower=[[.409,.242,.275,.107],[.45,.266,.296,.131],[.61,.284,.316,.121],[.78,.287,.306,.105],
@@ -176,7 +176,7 @@ def torso(m,seated,kind):
         rx=np.interp(yy,[1.07,1.23,1.37,1.46,1.51,1.55],[.171,.188,.218,.205,.155,.103])
         zz=-.008+rz*np.sqrt(np.maximum(.15,1-(xx/rx)**2))+.010+.002*(1-margin**2)+(.001 if not far else 0)
         strip=np.stack([xx,yy,zz],axis=-1)
-        m.grid(BORDER if kind=="meng" else mat,strip,uv(margin/2+.5,t[:,None]*.94))
+        m.grid(collar or (BORDER if kind=="meng" else mat),strip,uv(margin/2+.5,t[:,None]*.94))
         m.tube(RED if kind=="listener" else BELT,strip[:,0],.0018,7)
     # Pale inner facing turns away behind the ears instead of ending as two square tabs.
     if kind=="courier":

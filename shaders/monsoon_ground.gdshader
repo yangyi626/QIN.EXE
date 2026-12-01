@@ -5,6 +5,7 @@ uniform sampler2D loam_normal : hint_normal, repeat_enable, filter_linear_mipmap
 uniform sampler2D moss : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D forest_floor : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool clip_submerged = false;
+uniform vec4 triage_plot;
 varying vec3 world;
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
 void fragment(){
@@ -36,6 +37,15 @@ void fragment(){
 	float hollow = smoothstep(.62,.88,.5+.30*sin(p.x*10.2+p.y*8.8)+.20*cos(p.x*16.9-p.y*8.1));
 	ROUGHNESS = mix(ROUGHNESS,mix(.76,.23,hollow),tread);
 	ALBEDO = mix(ALBEDO,ALBEDO*.82,hollow*tread);
+	vec2 offset=(p-triage_plot.xy)/triage_plot.w;
+	float angle=triage_plot.z;
+	vec2 local=vec2(offset.x*cos(angle)-offset.y*sin(angle),offset.x*sin(angle)+offset.y*cos(angle));
+	float bare=smoothstep(-2.45,-1.82,local.x)*(1.0-smoothstep(1.81,2.39,local.x));
+	bare*=smoothstep(-1.96,-1.50,local.y)*(1.0-smoothstep(2.51,3.49,local.y));
+	float damp=smoothstep(.17,.91,hollow+.21*sin(local.x*4.4-local.y*.66));
+	vec3 mud=mix(soil,detail,.38)*mix(vec3(.88,.78,.66),vec3(.54,.49,.44),damp);
+	ALBEDO=mix(ALBEDO,mud,bare);
+	ROUGHNESS=mix(ROUGHNESS,mix(.70,.34,damp),bare);
 	NORMAL_MAP = texture(loam_normal,p*.83).rgb;
-	NORMAL_MAP_DEPTH = mix(.45,.19,tread);
+	NORMAL_MAP_DEPTH = mix(.45,.19,max(tread,.74*bare));
 }

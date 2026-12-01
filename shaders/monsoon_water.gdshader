@@ -35,25 +35,29 @@ vec4 hull_current(vec2 p, vec4 pose, float size_m, float t) {
 void fragment() {
 	vec2 p = ground;
 	float t = field_time;
-	float ripple = sin(dot(p, vec2(3.1, 18.2)) + 1.24 * sin(p.x * 3.3 + p.y * 4.5) - t * 1.8);
-	float crossflow = sin(dot(p, vec2(-6.6, 11.6)) + 1.8 * sin(p.y * 2.5 + t * 0.4) - t * 1.1);
-	float long_wave = sin(dot(p, vec2(0.87, 3.15)) + sin(p.y * 0.92) - t * 0.39);
+	vec2 flow = p - vec2(.06,.29) * t;
+	float eddy = sin(p.x * 1.15 + p.y * .64 + .22 * sin(t*.76));
+	float ripple = sin(dot(flow,vec2(3.1,18.2)) + 1.48*sin(p.x*3.3+p.y*4.5) + 1.57*eddy);
+	float crossflow = sin(dot(flow,vec2(-6.6,11.6)) + 1.8*sin(p.y*2.5+t*.4));
+	float long_wave = sin(dot(flow,vec2(.87,3.15)) + sin(p.y*.92) + .55*eddy);
 	vec4 bank_wake = hull_current(p,berth,skiff_scale,t);
 	vec4 upper_wake = hull_current(p,upstream_berth,upstream_scale,t);
 	vec4 wake = bank_wake + upper_wake;
-	vec2 waviness = vec2(0.0018 * (crossflow + long_wave), 0.0028 * ripple + 0.0036 * long_wave);
+	vec2 waviness = vec2(.0014 * (crossflow + long_wave),.00235 * ripple + .0029 * long_wave);
 	vec3 view_wave = mat3(VIEW_MATRIX)*vec3(wake.x,0.0,wake.y);
 	waviness += view_wave.xy*.0020;
-	float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	vec3 reflection = vec3(0.32, 0.40, 0.39);
+	float grazing = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.65);
+	vec3 reflection = vec3(.40,.49,.47);
 	if (reflect_bank) {
 		reflection = texture(mirror, clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + waviness, vec2(0.002), vec2(0.998))).rgb;
 	}
 	float depth = smoothstep(0.0, 0.91, COLOR.r);
-	vec3 gravel = texture(bed, p * 0.70 + waviness * 3.1).rgb;
-	vec3 water = mix(gravel * vec3(0.59, 0.64, 0.54), vec3(0.185, 0.237, 0.198), depth);
-	float glint = smoothstep(0.82, 1.0, ripple) * smoothstep(0.43, 1.0, crossflow) * (0.65 + 0.35 * long_wave);
-	ALBEDO = mix(water, reflection, (0.17 + grazing * 0.64) * mix(.61,1.0,depth)) + vec3(0.065,0.072,0.067) * glint;
+	vec3 gravel = texture(bed,p*.89+waviness*4.2).rgb;
+	vec3 water = mix(gravel*vec3(.66,.73,.61)+vec3(.018,.027,.022),vec3(.162,.237,.205),depth);
+	float glint = smoothstep(.74,.99,ripple) * smoothstep(.51,.99,crossflow+.29*eddy);
+	float patch = smoothstep(-.32,.89,eddy + .30*long_wave);
+	vec3 broken_sky=vec3(.087,.109,.105)*glint*patch*(.33+.67*grazing);
+	ALBEDO = mix(water,reflection,(.23+.58*grazing)*mix(.50,1.0,depth)) + broken_sky;
 	ALBEDO *= 1.0-.22*wake.w;
 	ALBEDO += vec3(.070,.077,.072)*wake.z;
 }

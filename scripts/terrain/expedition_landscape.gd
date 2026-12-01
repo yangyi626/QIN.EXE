@@ -111,7 +111,7 @@ static func height(region: String,x: float,z: float,noise: float) -> float:
 			var reach := smoothstep(3.8,4.7,z) * (1.0-smoothstep(11.6,12.6,z))
 			var lip := smoothstep(-.61,-.34,bed) * (1.0-smoothstep(-.13,.19,bed))
 			bed += reach*lip*(.067*sin(4.9*z+.8*x)+.035*sin(9.1*z-.7*x)-.045)
-		return MonsoonBankPath.grade(x,z,bed)
+		return MonsoonValley.triage_grade(x,z,MonsoonBankPath.grade(x,z,bed))
 	return lerpf(-.79,bank,smoothstep(.68,1.53,dist))
 
 static func bridge_half_span(region: String) -> float:

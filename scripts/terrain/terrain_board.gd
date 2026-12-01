@@ -178,10 +178,10 @@ func build_lighting(overlook_light: bool) -> void:
 		env.sky.sky_material=clouds
 		env.sky_rotation=Vector3.ZERO
 		env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
-		env.ambient_light_color=Color("#d4d8d0")
-		env.ambient_light_energy=.59
-		env.fog_density=.004
-		env.fog_light_color=Color("#afbfc2")
+		env.ambient_light_color=Color("#dae0e1")
+		env.ambient_light_energy=.54
+		env.fog_density=.0065
+		env.fog_light_color=Color("#b0c3c9")
 	if definition["id"]=="europe":
 		var clouds:=ShaderMaterial.new()
 		clouds.shader=preload("res://shaders/europe_valley_sky.gdshader")
@@ -234,8 +234,8 @@ func build_lighting(overlook_light: bool) -> void:
 		sunlight.rotation_degrees=Vector3(-35,60,0)
 	if definition["id"]=="monsoon":
 		sunlight.rotation_degrees=Vector3(-43,123,0)
-		sunlight.light_color=Color("#fff4db")
-		sunlight.light_energy=.56
+		sunlight.light_color=Color("#fff3e3")
+		sunlight.light_energy=.66
 	if definition["id"]=="europe":
 		sunlight.rotation_degrees=Vector3(-38,-48,0)
 		sunlight.light_color=Color("#fff0d4")
@@ -405,6 +405,8 @@ func create_ground() -> void:
 		detail.set_shader_parameter("humus",preload("res://assets/models/environment/monsoon_bank.jpg"))
 		detail.set_shader_parameter("stones",preload("res://assets/models/environment/monsoon_basalt.jpg"))
 		detail.set_shader_parameter("loam_normal",preload("res://assets/models/environment/monsoon_bank_n.jpg"))
+		detail.set_shader_parameter("triage_plot",Vector4(MonsoonValley.TRIAGE.x,MonsoonValley.TRIAGE.z,
+			MonsoonValley.TRIAGE_BEARING,MonsoonValley.TRIAGE_SCALE))
 	if definition["id"]=="europe":
 		detail.shader=preload("res://shaders/europe_valley_ground.gdshader")
 		detail.set_shader_parameter("bank_survey",preload("res://assets/models/environment/europe_bank_survey.png"))

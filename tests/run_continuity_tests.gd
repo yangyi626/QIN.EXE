@@ -98,6 +98,10 @@ func run() -> void:
 	berth.pressed.emit()
 	check(clinic.viewpoint==2 and clinic.camera.position.distance_to(berth_eye)>1.0,"the low bank inspection reaches a separate eye position")
 	berth.pressed.emit()
+	var shelter:=MonsoonValley.at_triage(Vector3(0,.70,.89))
+	check(clinic.viewpoint==MonsoonInfirmaryView.TRIAGE_STATION and not clinic.camera.is_position_behind(shelter)
+		and game.journey.investigation_stations.monsoon==clinic.viewpoint,"the covered waiting area has its own grounded viewpoint and can be saved")
+	berth.pressed.emit()
 	check(clinic.viewpoint==0 and water_control.visible and berth.text==clinic.next_label(),"returning to the infirmary restores the water intake and berth action")
 	game.ask_at_scene("water")
 	var doctor:=clinic.board.monsoon_valley.physician

@@ -144,8 +144,18 @@ func run() -> void:
  check("ledger" in game.view["known"] and game.court_room==guild and not is_instance_valid(readers[0]),"accepting the proof records it and releases the inset")
  finish_operation(campaign,["port:alternate","price:4","volume:70","escort:yes"])
  game.begin_chapter(3);button("continue_court").pressed.emit()
+ await process_frame
+ var infirmary:=game.court_room as MonsoonInfirmaryView
+ check(infirmary!=null and infirmary.camera.position.distance_to(MonsoonValley.EYE)<.02,"the main clinic enters from the surveyed stone path")
+ var before_triage:=campaign.export_save()
+ for i in range(3):
+  click_on_screen("court_walk")
+  await process_frame
+ check(infirmary.viewpoint==MonsoonInfirmaryView.TRIAGE_STATION and campaign.export_save()==before_triage,
+  "the canvas tent is inspectable without changing the evidence or the deployment")
  await verify_original("water","water")
- check(game.court_room is MonsoonInfirmaryView and game.court_room.demonstrating,"the infirmary uses its real sample demonstration")
+ check(game.court_room==infirmary and infirmary.demonstrating and infirmary.viewpoint==MonsoonInfirmaryView.TRIAGE_STATION,
+  "the real sample demonstration keeps the selected waiting area for the return")
  finish_operation(campaign,["source:upstream","drain:downstream","isolate:yes"])
  game.begin_chapter(4);button("continue_court").pressed.emit()
  await verify_original("letters","letters")

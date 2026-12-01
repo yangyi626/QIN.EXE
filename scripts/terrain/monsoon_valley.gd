@@ -13,6 +13,9 @@ const SKIFF_SCALE := .70
 const DOCK_TALLY := Vector3(.45,-.559,2.24)
 const REFLECTION_LAYER := 2
 const BANK_CANES := ["monsoon_cane_mature","monsoon_cane_green","monsoon_cane_arching"]
+const TRIAGE := Vector3(-4.59,.313,8.62)
+const TRIAGE_BEARING := .90
+const TRIAGE_SCALE := .63
 var physician: MonsoonPhysician
 var mirror_view: SubViewport
 var mirror_camera: Camera3D
@@ -28,6 +31,19 @@ static func on_veranda(x: float,y: float,z: float) -> Vector3:
 static func on_skiff(local_point: Vector3) -> Vector3:
 	var p:=SKIFF_CENTER+local_point.rotated(Vector3.UP,PI*.5)*SKIFF_SCALE
 	return on_veranda(p.x,p.y,p.z)
+
+static func at_triage(local_point: Vector3) -> Vector3:
+	return TRIAGE+local_point.rotated(Vector3.UP,TRIAGE_BEARING)*TRIAGE_SCALE
+
+static func triage_grade(x: float,z: float,bank: float) -> float:
+	if absf(x-TRIAGE.x)>2.6 or absf(z-TRIAGE.z)>2.6:return bank
+	var local: Vector2=(Vector2(x,z)-Vector2(TRIAGE.x,TRIAGE.z)).rotated(TRIAGE_BEARING)/TRIAGE_SCALE
+	var across:=smoothstep(-2.48,-1.92,local.x)*(1.0-smoothstep(1.91,2.55,local.x))
+	var along:=smoothstep(-2.24,-1.43,local.y)*(1.0-smoothstep(2.76,3.63,local.y))
+	var channel:=absf(local.x-(1.78+.094*sin(local.y*.93)))
+	var runoff:=(1.0-smoothstep(.08,.24,channel))*smoothstep(-1.79,-1.47,local.y)*(1.0-smoothstep(2.87,3.24,local.y))
+	var pad:=TRIAGE.y-.008-.096*runoff
+	return lerpf(bank,pad,across*along)
 
 static func at_level(board: TerrainBoard,model: String,position_3d: Vector3,size_3d: float,yaw: float) -> void:
 	var frame:=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*size_3d),position_3d)
@@ -74,6 +90,7 @@ func build(board: TerrainBoard) -> void:
 	attendant(board,"porter",Vector3(shore-.08,-.04,upstream_z-.14),.35,-1.26)
 	plant_banks(board)
 	plant_foothills(board)
+	build_triage(board)
 	MonsoonBankRoots.build(board,self,[Vector3(-3.11,2.95,1.49),Vector3(-4.01,5.70,1.27),Vector3(-6.50,6.28,.97)])
 	index_camera_clearance(board)
 	survey_orbit(board)
@@ -113,6 +130,23 @@ func build(board: TerrainBoard) -> void:
 	mirror_view.add_child(mirror_camera)
 	mirror_camera.current=true
 	river.set_shader_parameter("mirror",mirror_view.get_texture())
+
+func build_triage(board: TerrainBoard) -> void:
+	# Clear only the occupied plot and the standing space at its canvas entrance.
+	for species: String in ["monsoon_canopy","monsoon_giant_bamboo","monsoon_bank_shrub",
+			"monsoon_fern","monsoon_taro","monsoon_bank_slab","monsoon_bank_boulder"]+BANK_CANES:
+		var keep: Array=[]
+		for pose: Transform3D in board.static_models.get(species,[]):
+			var local: Vector3=(pose.origin-TRIAGE).rotated(Vector3.UP,-TRIAGE_BEARING)/TRIAGE_SCALE
+			if local.x< -2.20 or local.x>1.95 or local.z< -1.63 or local.z>4.12:
+				keep.append(pose)
+		if keep.is_empty():board.static_models.erase(species)
+		else:board.static_models[species]=keep
+	at_level(board,"monsoon_triage_shelter",TRIAGE,TRIAGE_SCALE,TRIAGE_BEARING)
+	at_level(board,"monsoon_triage_patients",TRIAGE,TRIAGE_SCALE,TRIAGE_BEARING)
+	var porter:=at_triage(Vector3(2.12,0,-.48))
+	porter.y=board.height_at(porter.x,porter.z)
+	attendant(board,"porter",porter,.49,TRIAGE_BEARING+PI-.13)
 
 static func attendant(board: TerrainBoard,model: String,at: Vector3,scale_value: float,yaw: float) -> void:
 	at_level(board,model,at,scale_value,yaw)
@@ -268,7 +302,7 @@ func plant_banks(board: TerrainBoard) -> void:
 # Sample nearby crowns and structures along the near part of the sightline. An orbit
 # lifts over the bank without retreating into a hut or putting a leaf in the lens.
 func index_camera_clearance(board: TerrainBoard) -> void:
-	for model: String in ["monsoon_clinic_house","monsoon_filter_shed","monsoon_transit_store","monsoon_canopy","monsoon_giant_bamboo","monsoon_taro",
+	for model: String in ["monsoon_clinic_house","monsoon_triage_shelter","monsoon_filter_shed","monsoon_transit_store","monsoon_canopy","monsoon_giant_bamboo","monsoon_taro",
 			"monsoon_fern","monsoon_bank_shrub","monsoon_bank_slab","monsoon_bank_boulder"]+BANK_CANES:
 		var geometry:=FieldAssets.mesh(model).get_aabb()
 		for pose: Transform3D in board.static_models.get(model,[]):
