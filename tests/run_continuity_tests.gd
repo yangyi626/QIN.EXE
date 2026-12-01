@@ -807,10 +807,12 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	guild.voice_duration = previous_duration
 	guild.pose_witness(false)
 	var load_start := guild.hoist_load.position
+	var hull_start := guild.ships[0].position
 	var initial_lift := guild.lifters.get_blend_shape_value(0)
 	guild.update_room(2, true, true, false)
 	var raised := guild.lifters.get_blend_shape_value(0)
 	var load_raised := guild.hoist_load.position
+	var hull_raised := guild.ships[0].position
 	guild.update_room(.5, false, true, false)
 	check(raised > initial_lift and is_equal_approx(raised, guild.lifters.get_blend_shape_value(0)), "the crew lift together and freeze on pause")
 	var rope_half := Vector3.UP * guild.hoist_rope.scale.y * .5
@@ -820,6 +822,15 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	check((guild.hoist_rope.position+rope_half).is_equal_approx(guild.quay(anchor.x,anchor.y,anchor.z))
 		and (guild.hoist_rope.position-rope_half).is_equal_approx(guild.hoist_load.position),
 		"the hoist rope stays attached to both the pulley and the suspended load")
+	var lines_fit := guild.mooring_lines.size() == 4 and guild.ships.size() == 2
+	for index in guild.mooring_lines.size():
+		var line := guild.mooring_lines[index]
+		var starts_at_dock := line.position.is_equal_approx(guild.dock_anchor(index))
+		var ends_at_hull := (line.transform * Vector3.BACK).is_equal_approx(guild.hull_anchor(index))
+		lines_fit = lines_fit and starts_at_dock and ends_at_hull
+	check(lines_fit, "each mooring transforms between its own dock and moving hull cleats")
+	check(hull_raised.distance_to(hull_start) > .01 and hull_raised == guild.ships[0].position,
+		"the anchored ship follows the swell and freezes with its ropes on pause")
 	game.open_questions()
 	check(game.modal_panel.get_node("question_terms").disabled, "the escort agreement is locked before confrontation")
 	game.close_modal()

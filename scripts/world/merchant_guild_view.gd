@@ -9,6 +9,11 @@ const WATER := -.70
 const QUAY_ORIGIN := Vector3(2.5884, 0, .22225)
 const ALONG := Vector3(.76113, 0, .64860)
 const SEAWARD := Vector3(.64860, 0, -.76113)
+const BERTHS := [Vector4(-1.93, 3.82, .94, 1.12), Vector4(2.50, 3.84, .79, 1.0)]
+const DOCK_TIES := [-2.97, -.66, 1.33, 3.45]
+const HULL_TIES := [Vector3(-.38,.599,-.93), Vector3(-.36,.611,.90)]
+const SWELL_A := Vector4(.89,1.17,1.18,.024)
+const SWELL_B := Vector4(1.62,-.61,.94,.014)
 const HOIST_ANCHOR := Vector3(-1.12, 2.92, -6.538)
 const LEFT_TALLY := Vector3(-.329, .8024, 2.263)
 const RIGHT_TALLY := Vector3(-.105, .8016, 2.077)
@@ -17,6 +22,7 @@ var inspector: HeroPerformer
 var hoist_load: MeshInstance3D
 var hoist_rope: MeshInstance3D
 var ships: Array[MeshInstance3D]=[]
+var mooring_lines: Array[MeshInstance3D]=[]
 var water: ShaderMaterial
 var mirror_view: SubViewport
 var mirror_lens: Camera3D
@@ -41,9 +47,7 @@ func build_scene() -> void:
 	lifters = model("guild_quay_lifters", Vector3(-2.58, 0, -.14), .08)
 	model("guild_wharf_carrier", quay(-6.28, 0, 1.85), -.89, .99)
 	model("guild_wharf_carrier", quay(-8.62, 0, .75), .68, .95)
-	# Leave the plank walk and the open bays between columns clear of hulls and rigging.
-	ships.append(model("harbor_sailing_junk", Vector3(5.85, WATER, -7.26), -.49, 1.31))
-	ships.append(model("harbor_sailing_junk", Vector3(7.42, WATER, -3.90), -.59, 1.08))
+	build_quay()
 	var env:=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
@@ -78,12 +82,20 @@ func build_scene() -> void:
 	for part in view_3d.find_children("*","GeometryInstance3D",true,false):part.layers=3
 	var surface:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
-	plane.size=Vector2(220,220)
+	plane.size=Vector2(294,294)
+	plane.subdivide_width=196
+	plane.subdivide_depth=196
 	surface.mesh=plane
 	surface.position.y=WATER
 	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water=ShaderMaterial.new()
 	water.shader=preload("res://shaders/guild_quay_water.gdshader")
+	water.set_shader_parameter("quay_origin", Vector2(QUAY_ORIGIN.x,QUAY_ORIGIN.z))
+	water.set_shader_parameter("quay_axis", Vector2(ALONG.x,ALONG.z))
+	water.set_shader_parameter("swell_a", SWELL_A)
+	water.set_shader_parameter("swell_b", SWELL_B)
+	water.set_shader_parameter("wind_waves", preload("res://assets/models/environment/harbor_wind_waves.png"))
+	water.set_shader_parameter("foam_cells", preload("res://assets/models/environment/harbor_foam_cells.png"))
 	surface.material_override=water
 	view_3d.add_child(surface)
 	mirror_view=SubViewport.new()
@@ -111,6 +123,61 @@ func build_scene() -> void:
 	actor_shots={"merchant":[Vector3(.14,1.40,3.10),Vector3(-.505,1.215,1.84)],"meng":[Vector3(-.59,1.55,2.85),Vector3(.65,1.36,1.54)]}
 	start_camera(50.23)
 	pose_witness(false)
+
+func build_quay() -> void:
+	var deck := model("guild_quay_deck")
+	deck.name = "PlankQuay"
+	deck.transform = Transform3D(Basis(ALONG, Vector3.UP, -SEAWARD).orthonormalized(), QUAY_ORIGIN)
+	var canvas := StandardMaterial3D.new()
+	var weave := preload("res://assets/models/environment/guild_berth_canvas.jpg")
+	canvas.albedo_texture = weave
+	canvas.cull_mode = BaseMaterial3D.CULL_DISABLED
+	canvas.roughness = .91
+	# The sun lights the far side of the sailcloth through the weave.
+	canvas.emission_enabled = true
+	canvas.emission_texture = weave
+	canvas.emission = Color("#c8b59b")
+	canvas.emission_energy_multiplier = .13
+	for berth: Vector4 in BERTHS:
+		var ship := model("harbor_sailing_junk", quay(berth.x,WATER,berth.y), berth.z, berth.w)
+		for index in ship.mesh.get_surface_count():
+			if ship.mesh.surface_get_material(index).resource_name == "Sail canvas":
+				ship.set_surface_override_material(index, canvas)
+				break
+		ships.append(ship)
+	for index in DOCK_TIES.size():
+		var local_tie: Vector3 = HULL_TIES[index%2]
+		var hull_cleat := model("harbor_mooring_cleat", local_tie, -.19, .78)
+		hull_cleat.reparent(ships[index>>1],false)
+		model("harbor_mooring_cleat", quay(DOCK_TIES[index],.32,2.52), .29)
+		mooring_lines.append(model("harbor_mooring_line"))
+
+func dock_anchor(index: int) -> Vector3:
+	return quay(DOCK_TIES[index],.437,2.52)
+
+func hull_anchor(index: int) -> Vector3:
+	return ships[index>>1].transform * (HULL_TIES[index%2]+Vector3.UP*.091)
+
+func pose_quay() -> void:
+	for i in ships.size():
+		var berth: Vector4 = BERTHS[i]
+		var along := berth.x+.023*sin(elapsed*.63+i*1.9)
+		var seaward := berth.y+.037*sin(elapsed*.81-i*.91)
+		var at := quay(along,WATER,seaward)
+		var a := at.x*SWELL_A.x+at.z*SWELL_A.y-elapsed*SWELL_A.z
+		var b := at.x*SWELL_B.x+at.z*SWELL_B.y-elapsed*SWELL_B.z
+		ships[i].position = at+Vector3.UP*(SWELL_A.w*sin(a)+SWELL_B.w*sin(b))
+		ships[i].rotation.x = .009*sin(elapsed*.88+i*.67)
+		ships[i].rotation.z = .016*sin(elapsed*.71+i*1.54)
+		water.set_shader_parameter("berth_a" if i==0 else "berth_b",
+			Vector4(along,seaward,berth.w,berth.z-.865))
+	for index in mooring_lines.size():
+		var start := dock_anchor(index)
+		var span := hull_anchor(index)-start
+		var right := Vector3.UP.cross(span).normalized()
+		var up := span.normalized().cross(right)
+		mooring_lines[index].transform = Transform3D(Basis(right,up,span),start)
+	water.set_shader_parameter("water_time",elapsed)
 
 func build_storehouse() -> void:
 	var timber_basis := Basis(ALONG, Vector3.UP, -SEAWARD).orthonormalized()
@@ -219,10 +286,7 @@ func pose_witness(speaking: bool) -> void:
 	var gesture := smoothstep(-.55,.8,sin(voice_age*1.8)) if reporting else 0.0
 	inspector.reach("Right", Vector3(.203, .993 + .076*gesture, .182+.080*gesture), Vector3(.40,1.14,.055))
 	inspector.grip("Right").rotate_object_local(Vector3.RIGHT, .83 - gesture * .21)
-	for i in ships.size():
-		ships[i].position.y=WATER+.016*sin(elapsed*.97+i*2.1)
-		ships[i].rotation.z=.014*sin(elapsed*.76+i*1.61)
-	water.set_shader_parameter("water_time",elapsed)
+	pose_quay()
 
 func animate_scene(delta: float,speaking: bool) -> void:
 	super.animate_scene(delta,speaking)

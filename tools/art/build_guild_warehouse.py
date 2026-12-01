@@ -293,8 +293,8 @@ def suspended_load(rng):
     return mesh
 
 
-def clear_old_cargo(path):
-    """Remove the retired rack and goods triangles while retaining the existing bake and deck."""
+def trim_portico(path, mask):
+    """Retire hidden triangles without disturbing the rest of the portico's baked UVs."""
     doc, binary = load_glb(path)
     packed = bytearray(binary)
     changed = False
@@ -303,12 +303,8 @@ def clear_old_cargo(path):
         points = array(doc,binary,part["attributes"]["POSITION"])
         along = (points-QUAY_ORIGIN)@ALONG
         seaward = (points-QUAY_ORIGIN)@SEAWARD
-        store = (along>-4.55)&(along<1.80)
-        if material in {"Sack linen","Shipping cord","Copper amphora"}:
-            replace = store&(seaward < -6.67)
-        elif material in {"Elm joinery","Trestle elm"}:
-            replace = store&(seaward < -8.35)&(points[:,1]<2.45)
-        else:
+        replace = mask(material,along,points[:,1],seaward)
+        if replace is None:
             continue
         index_id = part["indices"]
         triangles = array(doc,binary,index_id).reshape(-1,3)
@@ -333,10 +329,18 @@ def clear_old_cargo(path):
                          +struct.pack("<II",len(packed),0x004e4942)+packed)
 
 
+def retired_warehouse(material,along,y,seaward):
+    store = (along>-4.55)&(along<1.80)
+    if material in {"Sack linen","Shipping cord","Copper amphora"}:
+        return store&(seaward < -6.67)
+    if material in {"Elm joinery","Trestle elm"}:
+        return store&(seaward < -8.35)&(y<2.45)
+
+
 if __name__ == "__main__":
     fabric()
     rng = np.random.default_rng(840)
     metal = {"Forged iron":.42}
     export_mesh(MODELS/"guild_warehouse.glb",warehouse(rng),MATERIALS,metallic=metal)
     export_mesh(MODELS/"guild_hoist_load.glb",suspended_load(rng),MATERIALS,metallic=metal)
-    clear_old_cargo(MODELS/"guild_portico.glb")
+    trim_portico(MODELS/"guild_portico.glb",retired_warehouse)
