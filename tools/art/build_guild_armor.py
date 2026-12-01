@@ -15,19 +15,19 @@ MATERIALS = {
     "Wrapping": ([.42,.32,.25],"environment/grain_robe.jpg",.96,None),
     "Facing": ([.78,.79,.86],"materials/meng_guild_sleeve.jpg",.95,None),
     "Inner binding": ([.27,.225,.183],"environment/grain_canvas.jpg",.96,None),
-    "Iron": ([.86,.88,.93],"materials/meng_guild_iron.jpg",.61,None),
+    "Iron": ([.90,.87,.85],"materials/meng_guild_iron.jpg",.66,None),
     "Leather": ([.26,.185,.119],"materials/tooling.png",.91,None),
     "Rivets": ([.37,.24,.127],"materials/tooling.png",.63,None),
     "Lacing": ([.32,.22,.143],"environment/grain_robe.jpg",.92,None),
-    "Iron rim": ([.16,.115,.085],"materials/tooling.png",.75,None),
+    "Iron rim": ([.235,.176,.14],"materials/tooling.png",.73,None),
     "Sash": ([.35,.16,.115],"environment/grain_canvas.jpg",.94,None),
 }
-METAL = {"Iron":.31,"Rivets":.42}
+METAL = {"Iron":.37,"Iron rim":.26,"Rivets":.42}
 
 def torso(a,y,offset=0):
     levels=[1.0,1.10,1.24,1.34,1.41,1.465,1.51,1.53]
-    width=np.interp(y,levels,[.163,.172,.191,.208,.212,.181,.100,.064])
-    depth=np.interp(y,levels,[.111,.129,.143,.148,.134,.117,.082,.067])
+    width=np.interp(y,levels,[.163,.171,.185,.196,.201,.173,.100,.064])
+    depth=np.interp(y,levels,[.111,.129,.147,.152,.136,.117,.082,.067])
     return np.stack(((width+offset)*np.sin(a),y,(depth+offset)*np.cos(a)),-1)
 
 def rivet(mesh,at,out,r):
@@ -42,7 +42,7 @@ def rivet(mesh,at,out,r):
 
 def plate(mesh,points,uv,outer,tint,fasteners):
     # The visible face, leather underside, and four closed sides move together.
-    inward=points-outer*.0038
+    inward=points-outer*.0045
     normal=np.cross(points[0,1]-points[0,0],points[1,0]-points[0,0])
     reverse=np.dot(normal,outer[0,0])<0
     mesh.grid("Iron",points,uv,tint=tint,reverse=reverse)
@@ -51,7 +51,7 @@ def plate(mesh,points,uv,outer,tint,fasteners):
                            (points[:,0],inward[:,0]),(points[:,-1],inward[:,-1])]:
         p=np.stack([outside,inside])
         u,v=np.meshgrid(np.linspace(0,1,len(outside)),[0,1])
-        mesh.grid("Leather",p,np.stack([u,v],-1))
+        mesh.grid("Iron rim",p,np.stack([u,v],-1))
     for k,j in fasteners:
         rivet(mesh,points[k,j],outer[k,j],.0026)
 
@@ -92,11 +92,13 @@ def jacket():
             u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,9))
             center=(k+.5)*TAU/15-np.pi
             a=center+(u-.5)*(.409-.018*np.abs(2*t-1)**5)
-            y=1.062+row*.069+t*.077+.020*np.maximum(np.cos(a),0)**4*t*(row/3)**2
-            y+=.003*np.sin(2*a)-.005*np.abs(2*u-1)**6
-            p=torso(a,y,.008+.007*(1-t))
+            y=1.062+row*.068+t*.078+.018*np.maximum(np.cos(a),0)**4*t*(row/3)**2
+            y+=.003*np.sin(2*a)-.006*np.abs(2*u-1)**6
+            crown=.0035*np.sin(np.pi*t)*np.sin(np.pi*u)
+            lip=.0042*np.exp(-((t-.09)/.13)**2)
+            p=torso(a,y,.007+.0065*(1-t)+crown+lip)
             out=np.stack((np.sin(a),np.zeros_like(a),np.cos(a)),-1)
-            tint=.77+.13*np.sin(k*1.3+row*2.6)**2
+            tint=.82+.11*np.sin(k*1.3+row*2.6)**2
             plate(m,p,np.stack([u,t],-1),out,tint,[(3,2),(3,10)])
             lace_plate(m,p,out)
             border(m,p,out)
@@ -110,13 +112,13 @@ def jacket():
     for x in (-.024,-.008,.008,.024):
         p=np.stack([x+.0092*np.sin(t),1.041+.012*np.cos(t+.48*np.sin(t)),np.full_like(t,.1556)],-1)
         m.tube("Rivets",p,.00128,6)
-    # Two plates bridge each shoulder from the breast collar toward the back.
+    # The flared ends of the shoulder straps rivet onto the top chest plate.
     for s in (-1,1):
         u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,19))
         for front in (-1,1):
-            x=s*(.12+.044*t)+(u-.5)*.052
-            y=1.326+.155*t
-            z=front*(.132-.049*t)+front*.006*np.sin(np.pi*u)
+            x=s*(.112+.038*t)+(u-.5)*(.065-.014*t)
+            y=1.326+.152*t+.012*s*(u-.5)*t
+            z=front*(.147-.067*t)+front*.005*np.sin(np.pi*u)
             points=np.stack([x,y,z],-1)
             out=np.broadcast_to([0,0,front],points.shape)
             points=points[:,::-1] if front<0 else points
@@ -140,18 +142,19 @@ def shoulder(model,blob,name,sign):
     m=inherited_sleeve(model,blob,name)
     for index in range(3):
         u,t=np.meshgrid(np.linspace(0,1,33),np.linspace(0,1,11))
-        # At the furthest point from the neck, the crown falls into the next overlapping row.
-        a=(u-.5)*(3.88-.18*index-.23*np.abs(2*t-1)**7)
+        # Lower leaves flare away from the wool and tuck under the upper edge of the next plate.
+        a=(u-.5)*(3.86-.19*index-.22*np.abs(2*t-1)**7)
         outer=np.maximum(np.cos(a),0)
-        x=sign*((.067+.005*index+.004*t)*np.cos(a)+.008+.006*index)
-        z=(.083+.006*np.sin((index+1)*1.2)+.005*t)*np.sin(a)+.015
-        y=.001-.045*index+(.053-.014*outer)*t-.034*outer**2-.016*np.sin(a)**2
-        y-=.018*np.abs(2*u-1)**5
+        rim=.0045*np.exp(-((t-.10)/.14)**2)
+        x=sign*((.062+.007*index+.007*(1-t)+rim)*np.cos(a)+.004+.004*index)
+        z=(.079+.004*index+.0045*(1-t)+rim)*np.sin(a)+.017
+        y=.005-.041*index+(.062-.016*outer)*t-.038*outer**2-.019*np.sin(a)**2
+        y-=.015*np.abs(2*u-1)**5
         if sign>0:
             x,y,z,a=[p[:,::-1] for p in (x,y,z,a)]
         p=np.stack([x,y,z],-1)
         n=np.stack([sign*np.cos(a),.16*np.ones_like(a),np.sin(a)],-1)
-        plate(m,p,np.stack([u,t],-1),n,.80+.06*index,[(3,4),(3,28),(7,8),(7,24)])
+        plate(m,p,np.stack([u,t],-1),n,.88-.035*index,[(3,4),(3,28),(7,8),(7,24)])
         lace_plate(m,p,n)
         border(m,p,n)
     return m
@@ -226,15 +229,15 @@ def build():
     grain=rng.normal(0,1.6,detail.shape[:2])
     spots=Image.fromarray(rng.integers(0,255,detail.shape[:2],dtype=np.uint8))
     patina=np.maximum(0,np.array(spots.filter(ImageFilter.GaussianBlur(2.1)),dtype=float)-125)
-    steel=np.clip(np.array([66,64,65])+detail*.86+grain[...,None]
-                  +patina[...,None]*[1.15,.76,.52],0,255).astype("uint8")
+    steel=np.clip(np.array([68,64,62])+detail*.93+grain[...,None]
+                  +patina[...,None]*[1.30,.76,.47],0,255).astype("uint8")
     Image.fromarray(steel).save(MODELS/"materials/meng_guild_iron.jpg",quality=92)
     donor=Image.open(MODELS/"materials/hero_meng_quay_quay_upper.jpg").convert("RGB")
     patch=donor.crop((9,int(donor.height*.58),donor.width-9,donor.height-4))
     patch=patch.resize((321,240),Image.Resampling.LANCZOS)
     rgb=np.array(patch,dtype=float)
     local=np.array(patch.filter(ImageFilter.GaussianBlur(12)),dtype=float)
-    wool=np.array([43,47,62])+.78*(rgb-local)+.43*(local-local.mean(axis=(0,1)))
+    wool=np.array([36,38,49])+.65*(rgb-local)+.37*(local-local.mean(axis=(0,1)))
     Image.fromarray(np.clip(wool,0,255).astype("uint8")).save(MODELS/"materials/meng_guild_sleeve.jpg",quality=94)
     doc,blob=load_glb(MODELS/"hero_meng_quay.glb")
     parts={

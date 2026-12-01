@@ -65,7 +65,9 @@ func build_scene() -> void:
 	sun.directional_shadow_max_distance = 27
 	view_3d.add_child(sun)
 	sun.look_at_from_position(Vector3(6.0, 7.15, -3.8), Vector3.ZERO)
-	daylight(Vector3(1.63, 2.83, 4.20), Vector3(.07, 1.22, 1.83), Color("#f7e9df"), 1.47, 7.1, 47.0)
+	# Daylight spilling in from the aisle picks up the drape and the edges of the armor.
+	daylight(Vector3(-1.94, 2.67, 3.89), Vector3(.07, 1.00, 1.83), Color("#ffecdd"), 1.82, 7.0, 42.0)
+	daylight(Vector3(2.54, 2.42, .69), Vector3(.07, 1.20, 1.83), Color("#cbdaf0"), .63, 4.1, 48.0)
 	daylight(quay(-4.60, 2.54, .37), lifters.position + Vector3.UP, Color("#eaded6"), .98, 6.5, 53.0)
 	for part in view_3d.find_children("*","GeometryInstance3D",true,false):part.layers=3
 	var surface:=MeshInstance3D.new()

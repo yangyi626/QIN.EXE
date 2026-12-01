@@ -13,7 +13,7 @@ MODELS = ROOT / "assets/models"
 SASH = {
     "Wool": ([1.,1.,1.],"materials/shahe_seated_wool.jpg",.96,None),
     "Facing": ([1.,1.,1.],"materials/shahe_lapel_weave.jpg",.93,None),
-    "Piping": ([.28,.089,.066],None,.93,None),
+    "Piping": ([.15,.043,.031],None,.93,None),
     "Linen": ([.35,.29,.24],"environment/grain_robe.jpg",.96,None),
     "Linen binding": ([.56,.48,.39],"environment/grain_robe.jpg",.97,None),
     "Bronze": ([.55,.35,.16],"materials/tooling.png",.64,None),
@@ -64,26 +64,29 @@ def sleeve(mesh,nodes,side,reading):
     horizontal=normalized(np.cross(T,[0,0,1]))
     upright=normalized(np.cross(horizontal,T))
     theta,t=np.meshgrid(np.linspace(0,2*np.pi,65),np.linspace(0,1,len(spine)))
-    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.031,.049,.066,.080,.076,.061,.040])
-    # Folds bank up at the bent elbow and sag away from the outer seam.
+    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.031,.048,.061,.074,.074,.059,.040])
+    # Long shoulder folds taper into the shorter compression folds at the elbow and cuff.
+    shoulder_fall=np.sin(np.pi*np.clip(t/.72,0,1))**1.2
+    folds=(.007*np.sin(4*theta+1.25*t)+.004*np.sin(7*theta-2.4*t))*shoulder_fall
     inner=np.clip(np.cos(theta+sign*.34),0,1)
-    folded_t=t+.039*np.cos(theta-sign*.4)+.013*np.sin(2*theta)
-    folds=(.005*np.sin(3*theta+t*3)+.0015*np.sin(7*theta-t*2.4))*np.sin(np.pi*t)**.7
-    for line, depth, width in [(.43,.010,.046),(.55,.014,.043),(.675,.018,.040),
-                               (.784,.015,.030),(.872,.009,.024),(.936,.006,.020)]:
+    folded_t=t+.063*np.cos(theta-sign*.4)+.019*np.sin(2*theta+sign)
+    shade=np.ones_like(t)
+    for line, depth, width in [(.45,.015,.063),(.56,.025,.056),(.675,.028,.048),
+                               (.782,.023,.044),(.877,.015,.035),(.942,.007,.023)]:
         fold=(folded_t-line)/width
-        folds+=depth*fold*np.exp(-fold**2)*(.54+.46*inner)
+        folds+=depth*fold*np.exp(-fold**2)*(.48+.52*inner)*np.sin(np.pi*t)**.48
+        shade-=.11*(depth/.028)*np.exp(-((fold+.53)/.70)**2)*np.sin(np.pi*t)
     rings=spine[:,None,:]+(radial+folds)[:,:,None]*(
         horizontal[:,None,:]*np.sin(theta[:,:,None])+upright[:,None,:]*np.cos(theta[:,:,None]))
     rings[:,:,1]-=.023*np.sin(np.pi*t)**1.5*np.clip(np.cos(theta),0,1)
-    uv=np.stack([theta/(2*np.pi)*1.62,t*1.54],-1)
-    mesh.grid("Wool",rings,uv,reverse=True)
+    uv=np.stack([theta/(2*np.pi),t*.95],-1)
+    mesh.grid("Wool",rings,uv,tint=shade.reshape(-1,1))
     # Rolled red facing plus the narrow gray inner linen seen in the design study.
     last=rings[-1]
     cuff=np.array([last,last+.005*T[-1],w+(last-w)*.84+.006*T[-1]])
-    mesh.grid("Wool",cuff,uv[-3:],tint=.79,reverse=True)
+    mesh.grid("Wool",cuff,uv[-3:],tint=.79)
     inner_cuff=np.array([cuff[-1],cuff[-1]+.012*T[-1],w+(last-w)*.60+.015*T[-1]])
-    mesh.grid("Linen",inner_cuff,uv[-3:],reverse=True)
+    mesh.grid("Linen",inner_cuff,uv[-3:])
 
 def bodice(a,y,offset=0):
     levels=[1.008,1.095,1.202,1.322,1.403,1.466,1.509,1.535]
@@ -92,11 +95,11 @@ def bodice(a,y,offset=0):
     front=np.maximum(0,np.cos(a))
     y=y-.108*front**2.1*np.clip((y-1.366)/.169,0,1)**1.05
     gathering=np.exp(-((y-1.115)/.117)**2)
-    waves=(.0048+.0057*gathering)*np.cos(8*a+7*y)+.0029*np.sin(13*a-9*y)
+    waves=(.0028+.0057*gathering)*np.cos(8*a+7*y)+.0022*np.sin(13*a-9*y)
     for side in (-1,1):
-        for start, drift, depth in [(.52,.58,.010),(.65,.91,.013),(1.06,.35,.011)]:
-            direction=side*a-start+drift*(y-1.37)
-            fold=direction/.13
+        for start, drift, depth in [(.49,1.16,.015),(.83,.83,.012),(1.16,.42,.011)]:
+            direction=side*a-start+drift*(y-1.37)+.066*np.sin(9*y+side)
+            fold=direction/.19
             waves+=depth*fold*np.exp(-fold**2)*np.sin(np.pi*np.clip((y-1.03)/.50,0,1))
     return np.stack([(width+offset+waves)*np.sin(a),y,(depth+offset+waves)*np.cos(a)],-1)
 
@@ -122,12 +125,12 @@ def coat(mesh):
     for sign in (-1,1):
         span=.61 if sign<0 else 1.
         u,t=np.meshgrid(np.linspace(-1,1,15),np.linspace(0,span,53))
-        angle=sign*(1.04-1.77*t**.90)+u*(.160+.050*np.sin(np.pi*t))
+        angle=sign*(1.04-1.77*t**.90)+u*(.184+.084*np.sin(np.pi*t))
         height=1.526-.425*t
-        facing=bodice(angle,height,.006+.003*sign+.004*(1-u*u))
-        mesh.grid("Facing",facing,np.stack([(u+1)*.5,t*3.5],-1))
+        facing=bodice(angle,height,.006+.003*sign+.008*(1-u*u))
+        mesh.grid("Facing",facing,np.stack([(u+1)*.5,t*2.0],-1),reverse=True)
         for edge in (0,-1):
-            mesh.tube("Piping",facing[:,edge],.0014,6)
+            mesh.tube("Piping",facing[:,edge],.0012,6)
     # The rectangular bronze clasp follows the chest surface, with an inset vine.
     x,y,z=0,1.429,.080
     mesh.box("Bronze",(x,y,z),(.056,.019,.008),.004)
@@ -172,20 +175,20 @@ def fabric():
     img=Image.open(ROOT/"docs/art/guild-costumes.jpg").convert("RGB")
     patch=img.crop((136,291,180,389)).resize((288,320),Image.Resampling.LANCZOS)
     # Remove the studio gradient and short creases. The drape now comes from the mesh.
-    pixels=np.array(patch,dtype=float)
-    low=np.array(patch.filter(ImageFilter.GaussianBlur(10)),dtype=float)
+    pixels=np.array(patch.filter(ImageFilter.GaussianBlur(.72)),dtype=float)
+    low=np.array(patch.filter(ImageFilter.GaussianBlur(13)),dtype=float)
     u,v=np.meshgrid(np.arange(patch.width),np.arange(patch.height))
-    threads=np.cos(2*np.pi*u/3)*np.cos(2*np.pi*v/5)
+    threads=np.cos(2*np.pi*u/4)*np.cos(2*np.pi*v/5)
     # Preserve broad yarn variation as well as the weave in the reference.
     hue=2.2*np.sin(u*.061+1.3*np.sin(v*.073))+1.5*np.sin(v*.104+u*.029)
-    color=np.array([94.,35.,42.])+.94*(pixels-low)+(3.1*threads+hue)[...,None]
+    color=np.array([80.,35.,39.])+.63*(pixels-low)+(1.6*threads+hue)[...,None]
     Image.fromarray(np.clip(color,0,255).astype(np.uint8)).save(MODELS/"materials/shahe_seated_wool.jpg",quality=94)
     u,v=np.meshgrid(np.linspace(-1,1,144),np.linspace(0,1,320))
     lozenge=np.cos(4*np.pi*(v+.22*u))*np.cos(4*np.pi*(v-.22*u))
     vine=np.cos(10*np.pi*u+3*np.sin(8*np.pi*v))
     edge=np.exp(-((abs(u)-.85)/.07)**2)
-    motif=(7.8*lozenge+3.2*vine)*(1-u*u)+12*edge
-    color=np.array([80,30,34])+motif[...,None]*[1.7,1.1,.8]
+    motif=(2.6*lozenge+1.6*vine)*(1-u*u)+4*edge
+    color=np.array([68,30,33])+motif[...,None]*[1.5,1.,.8]
     Image.fromarray(np.clip(color,0,255).astype(np.uint8)).save(MODELS/"materials/shahe_lapel_weave.jpg",quality=95)
 
 def build():
