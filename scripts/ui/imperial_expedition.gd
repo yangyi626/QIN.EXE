@@ -16,6 +16,10 @@ var selected_node:="fork"
 var selected_kit: Array=[]
 var proposed_stance:="steady"
 var proof_pair: Array=[]
+var interlude_field: InterludeField
+var field_interlude_id:=""
+var ice_chamber: AntarcticChamber:
+	get:return interlude_field as AntarcticChamber
 var scene_back: TextureRect
 var mission_draw: Control
 var token_from:=Vector2.ZERO
@@ -26,7 +30,6 @@ var prologue_replay:=false
 var next_place_after_line:=""
 const SCENE_OFFSET := Vector2(0,82)
 var scene_hint: Label
-var actor_material: ShaderMaterial
 var scene_material: ShaderMaterial
 var dialogue_material: ShaderMaterial
 var convoy: Texture2D
@@ -96,11 +99,12 @@ func begin_prologue(replay: bool=false) -> void:
 	prologue_replay=replay
 	voice.stop();room.stop();play_layer.hide()
 	for node in [title_group,map_group,stage_group,ending_group]:node.hide()
+	prologue.reduced_motion=preference_panel.reduced_motion
 	prologue.show();prologue.set_muted(muted)
 	prologue.open(0 if replay else int(journey.get("intro_page",0)),replay)
 
 func finish_prologue() -> void:
-	prologue.hide();prologue.narration.stop()
+	prologue.close()
 	if prologue_replay:show_title();return
 	journey["intro_active"]=false;mode="";save_journey();render()
 
@@ -115,19 +119,63 @@ func resume_game() -> void:
 	journey=recovered
 	if journey.get("run","")!=view.get("run",""):
 		journey={"run":view["run"],"intro_active":false,"plans":{},"attempts":{},"notes":[]}
+	mission=ExpeditionMission.new()
+	if is_instance_valid(interlude_field):interlude_field.move_to(int(journey.get(interlude_station_key(),interlude_field.station)),true)
 	if journey.get("intro_active",false):begin_prologue(false);return
-	if view.get("phase","")=="audience" and journey.get("mode","")=="mission":
-		if mission.restore(chapter_play(),journey.get("mission",{})):
+	if view.get("phase","")=="audience" and mission.restore(chapter_play(),journey.get("mission",{})):
+		if journey.get("mode","")=="mission":
 			proposed_stance=mission.state["stance"];selected_kit=mission.state["loadout"].duplicate();mode="mission";draw_mission();save_journey();return
 	if view.get("phase","")=="audience" and not directing:show_exploration(str(journey.get("place","")))
 
+func interlude_station_key() -> String:
+	return "antarctic_station" if field_interlude_id=="antarctica" else field_interlude_id+"_station"
+
+func release_interlude_field() -> void:
+	if is_instance_valid(interlude_field):
+		interlude_field.get_parent().remove_child(interlude_field)
+		interlude_field.queue_free()
+		interlude_field=null
+	field_interlude_id=""
+
+func render_stage() -> void:
+	super.render_stage()
+	var id:=str(view.get("interlude",""))
+	if id not in ["antarctica","penglai","daze"] or view.get("phase","") not in ["interlude","interlude_result"]:return
+	var entering:=not is_instance_valid(interlude_field)
+	var choice: String=view["history"][-1]["choice_id"] if view["phase"]=="interlude_result" else ""
+	if entering:
+		field_interlude_id=id
+		match id:
+			"antarctica":interlude_field=AntarcticChamber.new()
+			"penglai":interlude_field=PenglaiHarbor.new()
+			"daze":interlude_field=DazeRegister.new()
+		interlude_field.size=BASE
+		stage_art.add_sibling(interlude_field)
+		var initial:=interlude_field.result_station(choice) if not choice.is_empty() else 0
+		if journey.get("run","")==view["run"]:initial=int(journey.get(interlude_station_key(),initial))
+		interlude_field.move_to(initial,true)
+	if choice!="" and interlude_field.outcome!=choice and not entering:
+		interlude_field.move_to(interlude_field.result_station(choice),preference_panel.reduced_motion)
+		journey[interlude_station_key()]=interlude_field.station
+		save_journey()
+	interlude_field.set_outcome(choice,entering or preference_panel.reduced_motion)
+	var control: String="polar_view" if id=="antarctica" else id+"_view"
+	var station_button:=button(toolrow,control,interlude_field.next_label(),Vector2(1110,113),Vector2(270,45),func():
+		interlude_field.move_to((interlude_field.station+1)%interlude_field.station_count(),preference_panel.reduced_motion)
+		journey[interlude_station_key()]=interlude_field.station
+		save_journey())
+	station_button.pressed.connect(func():station_button.text=interlude_field.next_label())
+
 func show_title() -> void:
+	release_interlude_field()
 	dragging_convoy=false
 	if is_instance_valid(play_layer):play_layer.hide()
-	if is_instance_valid(prologue):prologue.hide();prologue.narration.stop()
+	if is_instance_valid(prologue):prologue.close()
 	super.show_title()
 
 func on_change(value: Dictionary) -> void:
+	if value.get("interlude","")!=field_interlude_id or value.get("phase","") not in ["interlude","interlude_result"]:
+		release_interlude_field()
 	if is_instance_valid(play_layer):play_layer.hide()
 	super.on_change(value)
 	if value["phase"]!="audience":mode=""
@@ -158,14 +206,48 @@ func show_exploration(place: String="") -> void:
 		if item["id"]==place:location=item
 	place_id=location["id"]
 	clear(play_layer)
-	scene_back=image_at(play_layer,art_path(location["art"]),SCENE_OFFSET,BASE)
-	scene_material=ShaderMaterial.new();scene_material.shader=load("res://shaders/expedition_living_scene.gdshader")
-	scene_back.material=scene_material
+	var investigation: FieldInvestigationView
 	if core.chapter()["id"]=="west" and place_id=="command":
-		var actor_image:=image_at(play_layer,"res://assets/participation/zhao_boast.jpg",Vector2(92,126),Vector2(480,530))
-		actor_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		actor_material=ShaderMaterial.new();actor_material.shader=load("res://shaders/expedition_portrait.gdshader")
-		actor_image.material=actor_material
+		var tent:=CommandTentView.new()
+		if view["reversal"]:
+			tent.recall_response(direction["west_responses"][current_approach()]["image"])
+		investigation=tent
+	elif core.chapter()["id"]=="west" and place_id=="road":
+		var crossing:=WestRoadView.new()
+		crossing.chapter=chapter_play()
+		crossing.repaired=west_bridge_repaired()
+		investigation=crossing
+	elif core.chapter()["id"]=="west" and place_id=="grain":
+		investigation=GrainStoreView.new()
+	elif core.chapter()["id"]=="steppe" and place_id=="site":
+		investigation=SteppeWatchView.new()
+	elif core.chapter()["id"]=="markets" and place_id=="site":
+		investigation=MerchantGuildView.new()
+	elif core.chapter()["id"]=="monsoon" and place_id=="site":
+		var infirmary:=MonsoonInfirmaryView.new()
+		infirmary.chapter=chapter_play()
+		investigation=infirmary
+	elif core.chapter()["id"]=="europe" and place_id=="site":
+		investigation=RomanCouncilView.new()
+	elif core.chapter()["id"]=="americas" and place_id=="site":
+		var landing:=HarborLandingView.new()
+		landing.chapter=chapter_play()
+		investigation=landing
+	elif core.chapter()["id"]=="paradox" and place_id=="site":
+		var court:=ParadoxCourtView.new()
+		court.circuit_definition=chapter_play()
+		court.truth_secured=bool(view.get("flags",{}).get("truth_key",false))
+		investigation=court
+	if investigation:
+		investigation.position=SCENE_OFFSET
+		investigation.size=BASE
+		play_layer.add_child(investigation)
+		scene_back=investigation
+		scene_material=null
+	else:
+		scene_back=image_at(play_layer,art_path(location["art"]),SCENE_OFFSET,BASE)
+		scene_material=ShaderMaterial.new();scene_material.shader=load("res://shaders/expedition_living_scene.gdshader")
+		scene_back.material=scene_material
 	panel_at(play_layer,Vector2.ZERO,Vector2(1440,93),Color(0.025,0.04,0.045,0.9))
 	text_at(play_layer,core.chapter()["time"]+"  /  "+location["name"],Vector2(46,24),Vector2(880,33),18,JADE)
 	text_at(play_layer,"亲自看，亲自问，再让这道军令走通。",Vector2(46,62),Vector2(990,36),25,GOLD)
@@ -177,14 +259,18 @@ func show_exploration(place: String="") -> void:
 		var target: Vector2=Vector2(float(p["x"])*1440,float(p["y"])*810)+SCENE_OFFSET
 		var offset: Array=p.get("offset",[0,0])
 		var center: Vector2=target+Vector2(float(offset[0]),float(offset[1]))
+		var leader: Line2D
+		var short_label: Label
 		if center!=target:
-			var leader:=Line2D.new();leader.points=PackedVector2Array([target,center]);leader.width=1.5;leader.default_color=Color(.86,.72,.48,.65);play_layer.add_child(leader)
+			leader=Line2D.new();leader.points=PackedVector2Array([target,center]);leader.width=1.5;leader.default_color=Color(.86,.72,.48,.65);play_layer.add_child(leader)
 		var marker:=button(play_layer,"hotspot:"+p["id"],str(marker_index),center-Vector2(25,25),Vector2(50,50),func():interact(p))
 		marker.tooltip_text=p["label"]
 		if p.has("short"):
-			var short_label:=text_at(play_layer,p["short"],center+Vector2(-55,27),Vector2(110,28),17,GOLD)
+			short_label=text_at(play_layer,p["short"],center+Vector2(-55,27),Vector2(110,28),17,GOLD)
 			short_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			short_label.add_theme_color_override("font_outline_color",Color.BLACK);short_label.add_theme_constant_override("outline_size",3)
+		if investigation!=null:
+			investigation.bind_point(p["id"],marker,short_label,leader,Vector2(offset[0],offset[1]))
 		for state_name in ["normal","hover","pressed","focus"]:
 			var style:=StyleBoxFlat.new();style.bg_color=Color(.025,.055,.06,.82);style.border_color=GOLD
 			style.set_border_width_all(2);style.set_corner_radius_all(25);marker.add_theme_stylebox_override(state_name,style)
@@ -198,11 +284,78 @@ func show_exploration(place: String="") -> void:
 		var key: String=item["id"]
 		button(play_layer,"place:"+key,item["name"],Vector2(x,729),Vector2(210,45),func():show_exploration(key),key==place_id)
 		x+=222
+	if investigation is HarborLandingView:
+		var landing:=investigation as HarborLandingView
+		var stations: Dictionary=journey.get_or_add("investigation_stations",{})
+		landing.set_pilot(stations.get("americas",0)==1,true)
+		var pilot_button:=button(play_layer,"harbor_pilot","回海图案" if landing.at_pilot else "走近远洋校尉",Vector2(1164,108),Vector2(223,44),func():
+			landing.set_pilot(not landing.at_pilot,preference_panel.reduced_motion)
+			stations["americas"]=int(landing.at_pilot)
+			save_journey())
+		pilot_button.pressed.connect(func():pilot_button.text="回海图案" if landing.at_pilot else "走近远洋校尉")
+	if investigation is RomanCouncilView:
+		var council:=investigation as RomanCouncilView
+		var stations: Dictionary=journey.get_or_add("investigation_stations",{})
+		council.set_desk(stations.get("europe",0)==1,true)
+		var desk_button:=button(play_layer,"council_desk","回议约厅" if council.at_desk else "走近递信案",Vector2(1164,108),Vector2(223,44),func():
+			council.set_desk(not council.at_desk,preference_panel.reduced_motion)
+			stations["europe"]=int(council.at_desk)
+			save_journey())
+		desk_button.pressed.connect(func():desk_button.text="回议约厅" if council.at_desk else "走近递信案")
+	if investigation is MonsoonInfirmaryView:
+		var clinic := investigation as MonsoonInfirmaryView
+		var stations: Dictionary = journey.get_or_add("investigation_stations",{})
+		clinic.set_viewpoint(int(stations.get("monsoon",0)))
+		var berth_button := button(play_layer,"clinic_berth",clinic.next_label(),Vector2(1164,108),Vector2(223,44),func():
+			clinic.set_viewpoint((clinic.viewpoint+1)%MonsoonInfirmaryView.VIEWS.size())
+			stations["monsoon"]=clinic.viewpoint
+			save_journey())
+		berth_button.pressed.connect(func(): berth_button.text=clinic.next_label())
+	if investigation is WestRoadView:
+		var crossing := investigation as WestRoadView
+		var stations: Dictionary=journey.get_or_add("investigation_stations",{})
+		crossing.set_below_bridge(stations.get("west_road",0)==1)
+		var label := "回桥头核查" if crossing.below_bridge else "沿溪看桥底"
+		var bank_button := button(play_layer,"bridge_bank",label,Vector2(1164,108),Vector2(223,44),func():
+			crossing.set_below_bridge(not crossing.below_bridge)
+			stations["west_road"]=int(crossing.below_bridge)
+			save_journey())
+		bank_button.pressed.connect(func():
+			bank_button.text="回桥头核查" if crossing.below_bridge else "沿溪看桥底")
+	if investigation is InvestigationWalk:
+		var walk:=investigation as InvestigationWalk
+		var chapter_id: String=core.chapter()["id"]
+		var saved_stations: Dictionary = journey.get_or_add("investigation_stations", {})
+		walk.restore_station(int(saved_stations.get(chapter_id, 0)))
+		var step_button:=button(play_layer,"walk_site",walk.next_label(),Vector2(x,729),Vector2(215,45),func():
+			walk.walk_next(preference_panel.reduced_motion)
+			var stations: Dictionary = journey.get_or_add("investigation_stations", {})
+			stations[chapter_id] = walk.station
+			save_journey())
+		if walk is SteppeWatchView:
+			var camp := walk as SteppeWatchView
+			var scout_button := button(play_layer,"camp_scout","走近营外守骑",Vector2(1164,108),Vector2(223,44),func():
+				camp.approach_scout(preference_panel.reduced_motion)
+				saved_stations[chapter_id] = camp.station
+				save_journey())
+			scout_button.visible = camp.station == 0
+			camp.station_changed.connect(func(): scout_button.visible = camp.station == 0 and not camp.travelling)
+		walk.station_changed.connect(func():
+			step_button.disabled=walk.travelling
+			step_button.text=walk.next_label())
 	button(play_layer,"exp_actions","御前行动  ···",Vector2(763,729),Vector2(226,45),open_actions)
 	button(play_layer,"exp_decree","展诏 · 亲自推演 →",Vector2(1003,726),Vector2(387,51),open_decree,true)
 	play_layer.show();actions.hide();toolrow.hide();objective.hide();trail.hide();prompt.hide()
 	dialogue_scroll.hide();actor_label.hide()
 	save_journey()
+
+func west_bridge_repaired() -> bool:
+	if mission.state.get("chapter","")=="west":
+		return mission.state["prepared"].has("bridge")
+	var record: Dictionary=journey.get("mission",{})
+	if record.get("chapter","")!="west" or journey.get("run","")!=view.get("run",""):return false
+	var replay:=ExpeditionMission.new()
+	return replay.restore(chapter_play(),record) and replay.state["prepared"].has("bridge")
 
 func open_actions() -> void:
 	show_modal("field_actions")
@@ -222,10 +375,18 @@ func interact(point: Dictionary) -> void:
 	elif kind=="deduction":open_deduction()
 	elif kind=="observe":
 		show_modal("observation")
-		image_at(modal_panel,art_path(chapter_play()["scenes"][0]["art"]),Vector2(40,100),Vector2(640,570))
+		if scene_back is GrainStoreView and point["id"]=="sacks":
+			(scene_back as GrainStoreView).show_sacks(modal_panel,Rect2(40,100,640,570))
+		elif scene_back is WestRoadView:
+			(scene_back as WestRoadView).inspect_bridge(modal_panel,Rect2(40,100,640,570))
+		else:
+			image_at(modal_panel,art_path(chapter_play()["scenes"][0]["art"]),Vector2(40,100),Vector2(640,570))
 		panel_at(modal_panel,Vector2(710,160),Vector2(660,500))
 		text_at(modal_panel,point["label"],Vector2(755,211),Vector2(570,70),31,GOLD)
-		text_at(modal_panel,point["text"],Vector2(755,320),Vector2(570,230),27)
+		var observation: String=point["text"]
+		if scene_back is WestRoadView and (scene_back as WestRoadView).repaired:
+			observation="工匠已搭回中段桥板，接好扶栏。今日桥报记的是修桥前的断口，现在可以让粮车从这里通过。"
+		text_at(modal_panel,observation,Vector2(755,320),Vector2(570,230),27)
 		button(modal_panel,"close_modal","记下，再亲自核对",Vector2(755,570),Vector2(570,60),close_modal,true)
 	elif kind=="evidence":read_available(point["proof"])
 	elif kind=="question" or kind=="question_proof":
@@ -236,6 +397,10 @@ func ask_at_scene(id: String) -> void:
 	close_modal()
 	initiated="question:"+id
 	var result:=core.ask(id,int(view["revision"]))
+	if result.get("ok",false) and id=="soundings" and scene_back is HarborLandingView:
+		(scene_back as HarborLandingView).show_log(true,preference_panel.reduced_motion)
+	if result.get("ok",false) and id=="letters" and scene_back is RomanCouncilView:
+		(scene_back as RomanCouncilView).set_offering(true,preference_panel.reduced_motion)
 	if not result.get("ok",false):
 		initiated="";notify(result.get("error","先核对眼前的凭据。"))
 
@@ -425,16 +590,8 @@ func mission_action(kind: String,target: String="") -> void:
 
 func draw_paths() -> void:
 	if not is_instance_valid(mission_draw) or mission.state.is_empty():return
-	var circuit: bool=mission.definition.get("kind","")=="circuit"
-	for i in range(mission.definition["edges"].size()):
-		var edge: Array=mission.definition["edges"][i]
-		var a:=map_point(edge[0]);var b:=map_point(edge[1])
-		var color: Color=GOLD if circuit and i in mission.state["links"] else Color(0.42,0.48,0.43,0.7)
-		mission_draw.draw_line(a,b,color,4 if circuit else 3,true)
-		if circuit:
-			var along: Vector2=(b-a).normalized();var center: Vector2=a.lerp(b,.77)
-			mission_draw.draw_colored_polygon(PackedVector2Array([center+along*8,center-along*7+along.orthogonal()*7,center-along*7-along.orthogonal()*7]),color)
-	if circuit:return
+	for edge: Array in mission.definition["edges"]:
+		mission_draw.draw_line(map_point(edge[0]),map_point(edge[1]),Color(0.42,0.48,0.43,0.7),3,true)
 	var path: Array=mission.state["trail"]
 	for i in range(1,path.size()):mission_draw.draw_line(map_point(path[i-1]),map_point(path[i]),JADE*Color(1,1,1,0.65),6,true)
 	var point:=token_from.lerp(token_to,smoothstep(0,1,minf(token_age*1.5,1)))
@@ -458,6 +615,11 @@ func narrow_note(text: String,pos: Vector2,dimensions: Vector2,font_size: int) -
 	return label
 
 func draw_circuit() -> void:
+	var table:=play_layer.get_node_or_null("CoreCircuitTable") as CoreCircuitView
+	if table:play_layer.remove_child(table)
+	else:
+		table=CoreCircuitView.new()
+		table.name="CoreCircuitTable"
 	mode="mission";clear(play_layer)
 	image_at(play_layer,art_path("core_court"),Vector2.ZERO,BASE).modulate=Color(.24,.29,.3)
 	panel_at(play_layer,Vector2(29,145),Vector2(1048,560),Color(.025,.045,.06,.94))
@@ -465,7 +627,10 @@ func draw_circuit() -> void:
 	text_at(play_layer,"最后的军令 · 权限真的归谁？",Vector2(45,28),Vector2(1050,53),34,GOLD)
 	text_at(play_layer,"点线路上的数字接通 / 断开 · 箭头决定流向 · 任何一条旁路都会影响结果",Vector2(47,94),Vector2(1310,42),21)
 	button(play_layer,"mission_home","暂停 / 离开",Vector2(1140,29),Vector2(255,45),pause_mission)
-	mission_draw=group(play_layer);mission_draw.draw.connect(draw_paths)
+	table.position=Vector2(29,145)
+	table.size=CoreSwitchboard.EXTENT
+	play_layer.add_child(table)
+	table.configure(mission.definition,mission.state["links"])
 	for item in mission.definition["nodes"]:
 		var id: String=item["id"]
 		button(play_layer,"node:"+id,item["name"],map_point(id)-Vector2(70,25),Vector2(140,50),func():selected_node=id;draw_circuit(),id==selected_node)
@@ -513,16 +678,26 @@ func pause_mission() -> void:
 func _process(delta: float) -> void:
 	pause_buttons=pause_buttons.filter(func(value):return is_instance_valid(value))
 	super._process(delta)
+	if is_instance_valid(interlude_field):
+		interlude_field.update_room(delta,stage_group.is_visible_in_tree() and not paused and modal.is_empty(),not preference_panel.reduced_motion,false)
 	if not is_instance_valid(play_layer):return
 	if not paused and modal.is_empty():motion_age+=delta;token_age+=delta
 	if is_instance_valid(scene_material):
 		scene_material.set_shader_parameter("scene_time",motion_age)
 		scene_material.set_shader_parameter("movement",0.0 if preference_panel.reduced_motion else 1.0)
-	if is_instance_valid(actor_material):actor_material.set_shader_parameter("scene_time",motion_age)
 	if is_instance_valid(dialogue_material):
 		dialogue_material.set_shader_parameter("scene_time",motion_age)
 		dialogue_material.set_shader_parameter("movement",0.0 if preference_panel.reduced_motion else 1.0)
-	if mode=="explore" and play_layer.visible and is_instance_valid(scene_back):
+	if is_instance_valid(scene_back) and scene_back is FieldInvestigationView:
+		var room:=scene_back as FieldInvestigationView
+		if room is CommandTentView:
+			var reading_aloud:=directing and sequence_index>=0 and sequence_index<sequence.size() and sequence_age<str(sequence[sequence_index]["text"]).length()/7.5
+			(room as CommandTentView).voicing=voice.player.playing or reading_aloud
+		if room is HarborLandingView:
+			var pilot_line:bool=directing and sequence_index>=0 and sequence_index<sequence.size() and sequence[sequence_index].get("actor","")=="navigator"
+			(room as HarborLandingView).voicing=pilot_line and (voice.player.playing or sequence_age<str(sequence[sequence_index]["text"]).length()/7.5)
+		room.update_room(delta,not paused and modal.is_empty() and mode in ["explore","dialogue"] and room.is_visible_in_tree(),not preference_panel.reduced_motion,mode=="dialogue")
+	elif mode=="explore" and play_layer.visible and is_instance_valid(scene_back):
 		var zoom:=1.0 if preference_panel.reduced_motion else 1.018
 		scene_back.scale=Vector2.ONE*zoom
 		var mouse:=canvas.get_local_mouse_position()/BASE-Vector2(0.5,0.5)

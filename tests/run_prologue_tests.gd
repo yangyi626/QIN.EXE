@@ -27,6 +27,9 @@ func run() -> void:
 		intro.show_panel(i)
 		await process_frame
 		check(intro.narration.player.playing and intro.narration.player.stream.get_length() > 4,"actual local narration starts on panel %d" % i)
+		if i==3:
+			check(is_instance_valid(intro.court) and intro.court.court_view==XianyangHall.View.SURVEY and not intro.image.visible,"the fourth page opens on the live route table")
+		if i==4:check(not is_instance_valid(intro.court) and intro.image.visible,"paging to Zhao releases the court and restores the illustrated dispatch")
 		check(intro.caption.visible_characters == -1 and intro.caption.get_line_count() <= 3,"full story caption is visible and fits on panel %d" % i)
 		check(int(game.presentation["intro_page"]) == i and game.saved == campaign,"panel progress saved separately from campaign %d" % i)
 	intro.show_panel(2)
@@ -37,6 +40,9 @@ func run() -> void:
 	intro.advance()
 	check(intro.index == 3 and intro.paused and intro.narration.player.stream_paused,"manual paging while paused does not resume voice")
 	check(intro.caption.visible_characters == -1,"paging while paused keeps complete story text readable")
+	var pose_time:=intro.court.time
+	await create_timer(.10).timeout
+	check(is_equal_approx(intro.court.time,pose_time),"the live court holds its pose while the prologue is paused")
 	intro.back()
 	check(intro.index == 2,"previous page returns to the requested story panel")
 	game.show_title()

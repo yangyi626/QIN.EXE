@@ -1,6 +1,6 @@
 class_name ComicPrologue
 extends Control
-## Still illustrations, live Godot camera/ink/rain, and locally authored speech.
+## Illustrated history and the live imperial court share page, narration and pause controls.
 signal completed
 signal return_requested
 signal panel_changed(index: int)
@@ -16,6 +16,8 @@ var paused := false
 var muted := false
 var narration: CharacterVoice
 var image: TextureRect
+var court: HeroEncounter
+var reduced_motion:=false
 var portrait: TextureRect
 var backdrop: TextureRect
 var art: Control
@@ -160,11 +162,29 @@ func open(page: int = 0, is_replay: bool = false) -> void:
 	next.grab_focus()
 
 func close() -> void:
+	clear_court()
 	narration.stop()
 	if transition != null and transition.is_valid():
 		transition.kill()
 	hide()
 	trace()
+
+func clear_court() -> void:
+	if is_instance_valid(court):
+		court.hide()
+		court.queue_free()
+		court=null
+
+func present_art(panel: Dictionary) -> void:
+	image.visible=panel["id"]!="throne"
+	if image.visible:
+		clear_court()
+	elif not is_instance_valid(court):
+		court=HeroEncounter.new()
+		court.role="emperor"
+		court.court_view=XianyangHall.View.SURVEY
+		court.size=art.size
+		image.add_sibling(court)
 
 func show_panel(page: int) -> void:
 	narration.stop()
@@ -174,6 +194,7 @@ func show_panel(page: int) -> void:
 	image.texture = load(str(panel["image"]))
 	(art.get_node("PaperFill") as TextureRect).texture = image.texture
 	backdrop.texture = image.texture
+	present_art(panel)
 	heading.text = panel["title"]
 	subtitle.text = panel["subtitle"]
 	kicker.text = panel["kicker"]
@@ -250,6 +271,7 @@ func _process(delta: float) -> void:
 		age += delta
 		if age >= page_duration and index < panels.size()-1:
 			advance()
+	if is_instance_valid(court):court.advance(delta,not paused,reduced_motion)
 	var p: Dictionary = panels[index]
 	var from: Array = p["pan_from"]
 	var to: Array = p["pan_to"]
@@ -273,6 +295,7 @@ func _draw() -> void:
 			draw_rect(rect,TEAL if index == 2 else GOLD)
 
 func draw_motion() -> void:
+	if is_instance_valid(court):return
 	var motion: String = panels[index]["motion"]
 	for i in range(42):
 		var x := 86+fposmod(i*127.7+age*(25 if motion == "rain" else 9),1264)

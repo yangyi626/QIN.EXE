@@ -16,8 +16,6 @@ var book_marks: Dictionary={}
 var book_pause: Button
 var last_score_context:="court"
 var speech_length:=0.0
-var actor_fade: Tween
-var previous_actor: TextureRect
 var scene_zoom:=1.0
 
 func _ready() -> void:
@@ -75,6 +73,7 @@ func show_exploration(place: String="") -> void:
 	var reuse: bool=signature==world_signature and is_instance_valid(scene_back) and scene_back.is_inside_tree()
 	if is_instance_valid(conversation):conversation.hide()
 	if reuse:
+		if scene_back is WestRoadView:(scene_back as WestRoadView).set_repaired(west_bridge_repaired())
 		restore_world_controls();mode="explore";play_layer.show()
 		actions.hide();toolrow.hide();dialogue_scroll.hide();actor_label.hide()
 		save_journey()
@@ -89,10 +88,16 @@ func show_exploration(place: String="") -> void:
 	in_world_dialogue=false
 
 func scene_status() -> String:
+	if core.chapter()["id"]=="steppe":return "到雪地看两列蹄印，再向乌勒核名册与结绳。按住右键或在空处滑动可环顾。"
+	if core.chapter()["id"]=="markets":return "在案前查看底账、密档和新约。可穿过拱廊去码头，回望船货与仓门。"
+	if core.chapter()["id"]=="americas":return "在案上查测深簿、读城邦回书、核对分段航图。按住右键或在空处滑动可环顾泊位。"
+	if core.chapter()["id"]=="europe":return "案上核两封密函，席边查表决记录，再看自治约章。按住右键或在空处滑动可环顾大厅。"
+	if core.chapter()["id"]=="monsoon":return "诊席上查水样，渡船上核药粮，码头边问转运约。按住右键或在空处滑动可环顾河岸。"
 	if core.chapter()["id"]=="west":
-		if place_id=="grain":return "粮帐里的人还在。问蒙毅，翻实收簿；看过的原件会留在案上。"
-		if place_id=="road":return "桥与高地都在眼前。原件齐了，再决定让哪支队伍先行。"
+		if place_id=="grain":return "问蒙毅，翻开桌上的实收簿。按住右键或在空处滑动可环顾粮帐。"
+		if place_id=="road":return "在车旁查今日桥报，到桥头验断口，再找高地上的商队。按住右键或滑动可环顾。"
 		if view["reversal"]:return "赵明已经交代。你怎么问的，他记得；现在让军令走通。"
+		if place_id=="command":return "向赵明问路，查军案上的口供和文牍。按住右键或在空处滑动可环顾军帐。"
 	return "眼前的人与物件仍在。随时查阅案卷，或接着问一句。"
 
 func present_beat() -> void:
@@ -111,29 +116,30 @@ func present_beat() -> void:
 	else:
 		conversation.hide()
 		auto_button=button(scene_controls,"continuous_auto","演出连播 · 开" if journey.get("autoplay",true) else "演出连播 · 关",Vector2(83,654),Vector2(237,39),toggle_autoplay)
+		if cue_art == "res://assets/participation/emperor_address.jpg":
+			button(scene_controls, "palace_view", "从舆图案望御座", Vector2(339,654), Vector2(232,39), cycle_court_view)
 	var cue: Dictionary=sequence[sequence_index]
 	speech_length=voice.player.stream.get_length() if voice.player.stream!=null and voice.player.playing else 0.0
 	if remains_here:update_world_reaction(cue)
 	save_journey()
 
+func cycle_court_view() -> void:
+	update_hero_encounter(0)
+	if not is_instance_valid(hero_encounter) or hero_encounter.role != "emperor":
+		return
+	hero_encounter.next_court_view()
+	var action := scene_controls.get_node_or_null("palace_view") as Button
+	if action:
+		var next_labels := ["从舆图案望御座", "从殿门望御座", "看奏事位", "从御案回望", "回到始皇近景"]
+		action.text = next_labels[hero_encounter.court_view]
+
 func update_world_reaction(cue: Dictionary) -> void:
-	if cue["actor"]!="zhao" or place_id!="command" or core.chapter()["id"]!="west":return
-	var path: String=cue["art"]
-	if not path.get_file().begins_with("zhao_"):return
-	for node in play_layer.get_children():
-		if node is TextureRect and node!=scene_back and node.texture!=null and node.texture.resource_path.contains("zhao_"):
-			if node.texture.resource_path==path:return
-			if actor_fade!=null and actor_fade.is_valid():actor_fade.kill()
-			if is_instance_valid(previous_actor):previous_actor.queue_free()
-			previous_actor=TextureRect.new();previous_actor.texture=node.texture
-			previous_actor.position=node.position;previous_actor.size=node.size
-			previous_actor.expand_mode=node.expand_mode;previous_actor.stretch_mode=node.stretch_mode
-			previous_actor.material=node.material;previous_actor.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			play_layer.add_child(previous_actor);play_layer.move_child(previous_actor,node.get_index()+1)
-			node.texture=load(path)
-			actor_fade=node.create_tween();actor_fade.tween_property(previous_actor,"modulate:a",0.0,.38)
-			actor_fade.tween_callback(previous_actor.queue_free)
-			return
+	if scene_back is InvestigationWalk:
+		(scene_back as InvestigationWalk).respond(cue)
+	elif scene_back is CommandTentView:
+		(scene_back as CommandTentView).respond(cue)
+	elif scene_back is MonsoonInfirmaryView:
+		(scene_back as MonsoonInfirmaryView).respond(cue)
 
 func show_conversation() -> void:
 	clear(conversation)
@@ -192,6 +198,8 @@ func draw_book() -> void:
 	button(modal_panel,"book_page","翻到批注页 →" if book_page==0 else "← 回原件页",Vector2(545,634),Vector2(380,35),func():book_page=1-book_page;draw_book();if not muted and not explicit_pause():foley.cue("page"))
 	button(modal_panel,"accept_proof","把原件留在案上，让他回应 →" if id not in view["known"] else "原件仍在 · 合上回现场",Vector2(378,718),Vector2(588,57),func():close_modal();perform(core.inspect(id,int(view["revision"]))),true)
 	button(modal_panel,"close_modal","轻轻合上",Vector2(62,718),Vector2(285,57),close_modal)
+	if scene_back is InvestigationWalk and (scene_back as InvestigationWalk).show_proof_object(id,modal_panel,book_page==1):
+		text_at(modal_panel,"现场原物",Vector2(998,163),Vector2(365,41),22,GOLD)
 	book_pause=button(modal_panel,"book_pause","继续现场" if explicit_pause() else "暂停现场",Vector2(1095,89),Vector2(205,40),toggle_book_pause)
 	text_at(modal_panel,"宫中声息仍在 · 原件由你亲自读",Vector2(63,112),Vector2(890,33),18,GOLD)
 
@@ -268,7 +276,6 @@ func _process(delta: float) -> void:
 	if not modal.is_empty() and active:
 		motion_age+=delta
 		if is_instance_valid(scene_material):scene_material.set_shader_parameter("scene_time",motion_age)
-		if is_instance_valid(actor_material):actor_material.set_shader_parameter("scene_time",motion_age)
 	if is_instance_valid(foley):foley.stream_paused=muted or explicit_pause()
 	if directing and stage_group.visible and modal.is_empty() and journey.get("autoplay",true) and active and not free_pending and voice.status!="loading":
 		var cue: Dictionary=sequence[sequence_index]

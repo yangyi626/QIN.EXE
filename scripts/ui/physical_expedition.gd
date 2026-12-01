@@ -35,8 +35,12 @@ func ensure_field() -> void:
  fluid_quality=bool(journey.get("fluid_terrain",OS.has_feature("web")));apply_quality()
  frame_total=0;frame_count=0;max_frame=0;frame_clock=0
 
+func field_rect() -> Rect2:
+ if is_instance_valid(field) and field.scenic_view:return Rect2(Vector2.ZERO,BASE)
+ return BOARD_RECT
+
 func field_point(point: Vector2) -> Vector2:return point*pixel_ratio
-func canvas_point(point: Vector2) -> Vector2:return BOARD_RECT.position+point/pixel_ratio
+func canvas_point(point: Vector2) -> Vector2:return field_rect().position+point/pixel_ratio
 
 func map_point(id: String) -> Vector2:
  if is_instance_valid(field) and is_instance_valid(field.camera) and mission.definition.get("kind","")!="circuit":
@@ -48,9 +52,31 @@ func draw_mission() -> void:
   if is_instance_valid(field_view):field_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
   super.draw_mission();return
  ensure_field();mode="mission";clear(play_layer);result_shown=false
- image_at(play_layer,art_path(chapter_play()["art"]),Vector2.ZERO,BASE).modulate=Color(.2,.25,.25)
- field_image=TextureRect.new();field_image.texture=field_view.get_texture();field_image.position=BOARD_RECT.position;field_image.size=BOARD_RECT.size
+ var frame:=field_rect()
+ if frame==BOARD_RECT:image_at(play_layer,art_path(chapter_play()["art"]),Vector2.ZERO,BASE).modulate=Color(.2,.25,.25)
+ field_view.size=Vector2i(frame.size*pixel_ratio)
+ field_image=TextureRect.new();field_image.texture=field_view.get_texture();field_image.position=frame.position;field_image.size=frame.size
  field_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;field_image.stretch_mode=TextureRect.STRETCH_SCALE;field_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;play_layer.add_child(field_image)
+ if frame.size==BASE:
+  unit_controls.clear()
+  if is_instance_valid(field.steppe_camp):
+   button(play_layer,"steppe_light","看日景" if field.steppe_camp.night else "看雪夜",Vector2(BASE.x-301,BASE.y-63),Vector2(132,38),toggle_steppe_light)
+  if is_instance_valid(field.guild_lifters):
+   button(play_layer,"guild_view","回商市" if field.at_guild_quay else "看码头会所",Vector2(BASE.x-301,BASE.y-63),Vector2(132,38),func():Caravanserai.toggle_quay_view(field);draw_mission())
+  if is_instance_valid(field.europe_valley):
+   var valley:=field.europe_valley
+   if valley.view_index==1:
+    button(play_layer,"pier_base","仰看拱腹" if valley.at_footing else "走到墩脚",Vector2(BASE.x-445,BASE.y-63),Vector2(132,38),func():valley.toggle_footing(field);draw_mission())
+   button(play_layer,"valley_view",valley.VIEWS[(valley.view_index+1)%valley.VIEWS.size()],Vector2(BASE.x-301,BASE.y-63),Vector2(132,38),func():valley.next_view(field);draw_mission())
+  if is_instance_valid(field.harbor):
+   var harbor:=field.harbor
+   if harbor.view_index==1:
+    button(play_layer,"harbor_tide","回渔栈泊位" if harbor.at_reef else "沿礁看桩脚",Vector2(BASE.x-445,BASE.y-63),Vector2(132,38),func():harbor.toggle_reef(field);draw_mission())
+   button(play_layer,"harbor_view",harbor.NAMES[(harbor.view_index+1)%harbor.NAMES.size()],Vector2(BASE.x-301,BASE.y-63),Vector2(132,38),func():harbor.next_view(field);draw_mission())
+  button(play_layer,"landscape_camera","退出观景",Vector2(BASE.x-157,BASE.y-63),Vector2(132,38),toggle_scenic)
+  play_layer.show()
+  if mission.state["status"]!="playing" and not field.actors.moving():show_arrival_result()
+  return
  label_leaders=group(play_layer);label_leaders.draw.connect(draw_label_leaders)
  panel_at(play_layer,Vector2(1097,145),Vector2(316,620),Color(.025,.045,.048,.97))
  panel_at(play_layer,Vector2(29,708),Vector2(1048,83),Color(.025,.045,.048,.96))
@@ -66,6 +92,7 @@ func draw_mission() -> void:
   var value: int=mission.state["cargo"] if id=="convoy" else int(mission.state["tools"].get(id,0))
   var suffix:=str(value)+("份" if id=="convoy" else "次")
   unit_controls[id]=button(play_layer,"unit:"+id,label+" · "+suffix,Vector2(47+i*164,158),Vector2(151,39),func():select_unit(id),id==selected_unit)
+ button(play_layer,"landscape_camera","退出观景" if field.scenic_view else "观景",Vector2(563,158),Vector2(142,39),toggle_scenic,field.scenic_view)
  button(play_layer,"camera_follow","总览" if field.follow_convoy else "近看队伍",Vector2(732,158),Vector2(130,39),toggle_follow)
  button(play_layer,"terrain_quality","画面 · 流畅" if fluid_quality else "画面 · 精细",Vector2(874,158),Vector2(177,39),toggle_quality)
  for site in mission.definition["nodes"]:
@@ -96,6 +123,7 @@ func draw_mission() -> void:
 
 func project_labels() -> void:
  if not is_instance_valid(field) or mode!="mission" or mission.definition.get("kind","")=="circuit":return
+ if field.scenic_view:return
  var occupied: Array[Rect2]=[]
  var models: Array[Rect2]=[]
  var actors:=field.actors
@@ -112,7 +140,7 @@ func project_labels() -> void:
   var id: String=b.get_meta("action_id","")
   if not id.begins_with("node:"):continue
   var key:=id.get_slice(":",1);var p:=map_point(key)+Vector2(-108,-90) if key=="start" else map_point(key)+Vector2(-57,-73)
-  b.visible=BOARD_RECT.grow(-9).has_point(p+Vector2(57,15))
+  b.visible=not field.scenic_view and not field.camera.is_position_behind(field.node_position(key)) and BOARD_RECT.grow(-9).has_point(p+Vector2(57,15))
   if not b.visible:continue
   var rect:=Rect2(p,Vector2(114,30));var best_cost:=INF
   for offset in offsets:
@@ -196,15 +224,32 @@ func show_arrival_result() -> void:
  if result_shown:return
  result_shown=true;draw_mission_result()
 
+func toggle_steppe_light() -> void:
+ field.steppe_camp.set_night(field,not field.steppe_camp.night)
+ draw_mission()
+
+func toggle_scenic() -> void:
+ dragged_unit=""
+ field.set_scenic_view(not field.scenic_view)
+ draw_mission()
+
 func toggle_follow() -> void:
+ if field.scenic_view:field.set_scenic_view(false)
  field.follow_convoy=not field.follow_convoy
- field.zoom=12.5 if field.follow_convoy else 17.5
- if not field.follow_convoy:field.camera_target=Vector3.ZERO;field.orbit_angle=.12
+ field.zoom=TerrainBoard.CONVOY_SIZE if field.follow_convoy else TerrainBoard.OVERVIEW_SIZE
+ field.pitch_adjustment=0.0
+ if field.follow_convoy:
+  field.orbit_angle=-.44
+  if field.actors.crews.has(selected_unit):
+   var squad: Node3D = field.actors.crews[selected_unit]["root"]
+   field.orbit_angle=atan2(-squad.basis.z.x,-squad.basis.z.z)+.28
+   field.zoom=3.2
+ else:field.camera_target=Vector3.ZERO;field.orbit_angle=-.24
  field.update_camera();draw_mission()
 
 func apply_quality() -> void:
  pixel_ratio=.75 if fluid_quality else 1.0
- field_view.size=Vector2i(BOARD_RECT.size*pixel_ratio);field_view.msaa_3d=Viewport.MSAA_DISABLED if fluid_quality else Viewport.MSAA_2X
+ field_view.size=Vector2i(field_rect().size*pixel_ratio);field_view.msaa_3d=Viewport.MSAA_DISABLED if fluid_quality else Viewport.MSAA_2X
  field.sunlight.shadow_enabled=not fluid_quality
 
 func toggle_quality() -> void:
@@ -225,16 +270,23 @@ func _input(event: InputEvent) -> void:
  if physical and event is InputEventMouse and not explicit_pause() and modal.is_empty():
   if is_instance_valid(continuity) and continuity.active:return
   var p: Vector2=canvas.get_global_transform_with_canvas().affine_inverse()*event.position
-  var local:=field_point(p-BOARD_RECT.position)
+  var frame:=field_rect()
+  var local:=field_point(p-frame.position)
   if event is InputEventMouseMotion:
-   if camera_drag:field.orbit_angle=clampf(field.orbit_angle-event.relative.x*.004,-.75,.75);field.update_camera();project_labels();get_viewport().set_input_as_handled()
+   if camera_drag:
+    field.pitch_adjustment=clampf(field.pitch_adjustment+event.relative.y*.004,-.39,.57)
+    var angle: float = field.orbit_angle - event.relative.x*.004
+    field.orbit_angle=wrapf(angle,-PI,PI) if field.follow_convoy or field.scenic_view else clampf(angle,-.75,.75)
+    field.update_camera();project_labels();get_viewport().set_input_as_handled()
    return
   if event is InputEventMouseButton:
    if event.button_index==MOUSE_BUTTON_RIGHT:
-    camera_drag=event.pressed and BOARD_RECT.has_point(p);get_viewport().set_input_as_handled();return
-   if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and BOARD_RECT.has_point(p):
-    field.zoom=clampf(field.zoom+(-.8 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .8),11.5,25);field.update_camera();project_labels();get_viewport().set_input_as_handled();return
+    camera_drag=event.pressed and frame.has_point(p);get_viewport().set_input_as_handled();return
+   if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and frame.has_point(p):
+    var step := clampf(field.zoom*.14,.15,.8)
+    field.zoom=clampf(field.zoom+(-step if event.button_index==MOUSE_BUTTON_WHEEL_UP else step),1.35 if field.follow_convoy else 2.8,25);field.update_camera();project_labels();get_viewport().set_input_as_handled();return
    if event.button_index==MOUSE_BUTTON_LEFT:
+    if field.scenic_view:return
     if event.pressed and BOARD_RECT.has_point(p) and p.y>BOARD_RECT.position.y+58 and not result_shown:
      if over_field_button(p):return
      var unit:=field.pick_unit(local)

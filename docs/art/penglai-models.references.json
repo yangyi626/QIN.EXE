@@ -1,0 +1,17 @@
+{
+  "tool": "Codex built-in ImageGen",
+  "images": [
+    {
+      "file": "docs/art/penglai-tanghe.jpg",
+      "reference": "assets/portraits/tanghe.jpg",
+      "prompt": "The supplied Tang He portrait is the exact original character identity. Produce a landscape three-view character modeling sheet of this mature Chinese naval officer, detailed realistic historical Chinese animated film CG. Three equally spaced full-length orthographic standing figures, exact straight front, exact left-facing side profile (nose to left), straight rear. Same consistent uniform diffused neutral light, level eyes and boot soles, plain mid-gray background, no typography or props. Preserve the reference's weathered face, short grey pointed beard, moustache, metal cap with narrow crest, hanging cheek guards, dark brigandine with individual studded lames, distinctive animal relief shoulder plates, indigo under-sleeves and leather cuffs. Short dark travel mantle hanging behind shoulders, belted thigh armour, loose trousers and black leather boots. Arms slightly apart for modeling, hands empty. Detailed human fingers, finely wrought scuffed metal, worn cloth. Do not include extra heads or panels, captions, scene, graphic frame.",
+      "sha256": "16f3411372c3f0ef77a3411cba4fdefce5813dec55ec643b0ec38325a03f6e55"
+    },
+    {
+      "file": "docs/art/penglai-materials.jpg",
+      "reference": null,
+      "prompt": "Four high-resolution production surface swatches for a realistic Chinese animated film of the island of Penglai at dusk. Square image split exactly into 2x2 equal quadrants, each a continuous flat orthographic macro material plate filling every pixel. Upper left: wet, dark slate-grey coastal basalt with jagged angular cleavage, fine cracks, small moss and lichen deposits, restrained highlights. Upper right: old ochre-gold glazed Chinese roof tile ceramic surface with hairline crazing, weather-dark edges and ochre glaze variation, flat surface, no laid out roof or 3D building. Lower left: full width horizontal relief frieze of carved dark lacquered wood with flowing weathered gold Chinese cloud scrolls and curled botanical motifs, antique timber beam ornament, no characters. Lower right: tightly plaited dark tan reeds and worn rattan of a woven boat canopy in subtle alternating strips, fibre visible. Neutral evenly lit materials intended to tile, subtle three-dimensional crevices, no strong directionality. No scene, no houses, no sky, no horizon, no text, ruler, grid lines or labels.",
+      "sha256": "076a48aaa9a5762d7cc205d4b560030f2d9664561dd260058d73e985e956b3c3"
+    }
+  ]
+}

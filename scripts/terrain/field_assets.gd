@@ -1,36 +1,23 @@
 class_name FieldAssets
 extends RefCounted
-## Sculpted Qin-era procedural 3D meshes in metres with 4-tier PBR material
-## surfaces (matte, wood/stone, bronze/iron metal, emissive glow) and optional
-## external .glb/.gltf override support under res://assets/models/<id>.glb.
+## Shared Qin field models in metres. Imported meshes take precedence over
+## procedural field props and use their own materials.
 
 const MAT_MATTE := 0
 const MAT_WOOD := 1
 const MAT_METAL := 2
 const MAT_GLOW := 3
+const MAT_STONE := 4
 
 static var cache: Dictionary = {}
 static var solid: StandardMaterial3D
 static var materials: Dictionary = {}
 static var buckets: Dictionary = {}
-static var grain: ImageTexture
-
-static func grain_texture() -> ImageTexture:
-	if grain != null:
-		return grain
-	var pixels := Image.create(128, 128, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 731
-	for y in range(128):
-		for x in range(128):
-			var value := rng.randf_range(0.83, 1.0)
-			pixels.set_pixel(x, y, Color(value, value, value))
-	grain = ImageTexture.create_from_image(pixels)
-	return grain
-
 static func material() -> StandardMaterial3D:
 	if solid == null:
-		solid = surface_material(MAT_WOOD)
+		solid = StandardMaterial3D.new()
+		solid.vertex_color_use_as_albedo = true
+		solid.roughness = 0.90
 	return solid
 
 static func surface_material(kind: int) -> StandardMaterial3D:
@@ -47,16 +34,45 @@ static func surface_material(kind: int) -> StandardMaterial3D:
 			mat.roughness = 0.74
 			mat.metallic = 0.05
 		MAT_METAL:
-			mat.roughness = 0.32
-			mat.metallic = 0.78
+			mat.roughness = 0.48
+			mat.metallic = 0.40
+		MAT_STONE:
+			mat.roughness = 0.96
 		MAT_GLOW:
 			mat.roughness = 0.35
 			mat.metallic = 0.1
 			mat.emission_enabled = true
 			mat.emission = Color("#ff9f43")
 			mat.emission_energy_multiplier = 2.2
+	if kind == MAT_WOOD:
+		mat.albedo_texture = preload("res://assets/models/surfaces/timber.jpg")
+		mat.albedo_color = Color(1.35,1.27,1.18)
+	elif kind == MAT_STONE:
+		mat.albedo_texture = preload("res://assets/models/surfaces/cliff.jpg")
+		mat.albedo_color = Color(1.46,1.42,1.34)
+	elif kind == MAT_MATTE:
+		mat.albedo_texture = surface_texture()
 	materials[kind] = mat
 	return mat
+
+# Bake local planar UVs with the vertex colors. A wagon keeps its grain as it
+# moves or turns, and repeated instances share the same mipmapped swatch.
+static func model_uv(point: Vector3, normal: Vector3) -> Vector2:
+	var axis := normal.abs()
+	if axis.y >= maxf(axis.x, axis.z): return Vector2(point.z, point.x)
+	if axis.x >= axis.z: return Vector2(point.z, point.y)
+	return Vector2(point.x, point.y)
+
+static func surface_texture() -> ImageTexture:
+	var img := Image.create(128,128,false,Image.FORMAT_RGB8)
+	for y in range(128):
+		for x in range(128):
+			var u := TAU*x/128.0
+			var v := TAU*y/128.0
+			var shade := 0.91 + 0.045*cos(16*u+0.3*sin(v)) + 0.045*cos(16*v)
+			img.set_pixel(x,y,Color(shade,shade,shade))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 static func _try_load_external(id: String) -> ArrayMesh:
 	for ext in ["glb", "gltf", "tres", "res"]:
@@ -90,13 +106,13 @@ static func mesh(id: String) -> ArrayMesh:
 	if external != null:
 		cache[id] = external
 		return external
-	buckets = {MAT_MATTE: [], MAT_WOOD: [], MAT_METAL: [], MAT_GLOW: []}
+	buckets = {MAT_MATTE: [], MAT_WOOD: [], MAT_METAL: [], MAT_GLOW: [], MAT_STONE: []}
 	match id:
 		"soldier": soldier()
 		"worker": worker("builders")
 		"medic": worker("medicine")
 		"porter": worker("ropes")
-		"leg": leg()
+		"leg", "soldier_leg": leg()
 		"wagon": wagon()
 		"ship": ship(true)
 		"skiff": ship(false)
@@ -107,6 +123,7 @@ static func mesh(id: String) -> ArrayMesh:
 		"tent": tent()
 		"tower": tower()
 		"stone": stone()
+		"outcrop": outcrop()
 		"tree": tree()
 		"grass": grass()
 		"crate": crate()
@@ -114,19 +131,20 @@ static func mesh(id: String) -> ArrayMesh:
 		"banner": banner()
 	var built := ArrayMesh.new()
 	var surface_index := 0
-	for kind in [MAT_WOOD, MAT_MATTE, MAT_METAL, MAT_GLOW]:
+	for kind in [MAT_WOOD, MAT_MATTE, MAT_METAL, MAT_GLOW, MAT_STONE]:
 		var list: Array = buckets[kind]
 		if list.is_empty():
 			continue
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for item in list:
-			if typeof(item[0]) == TYPE_STRING and item[0] == "raw":
-				var verts: Array = item[1]
-				var norms: Array = item[2]
-				var cols: Array = item[3]
+			if item[0] is PackedVector3Array:
+				var verts: PackedVector3Array = item[0]
+				var norms: PackedVector3Array = item[1]
+				var face_color: Color = item[2]
 				for idx in range(verts.size()):
-					st.set_color(cols[idx])
+					st.set_uv(model_uv(verts[idx],norms[idx]))
+					st.set_color(face_color.srgb_to_linear().lerp(face_color,0.20))
 					st.set_normal(norms[idx])
 					st.add_vertex(verts[idx])
 			else:
@@ -144,8 +162,10 @@ static func mesh(id: String) -> ArrayMesh:
 					var world_v: Vector3 = transform * vertices[index]
 					var shade := clampf(0.84 + world_v.y * 0.10, 0.78, 1.06)
 					var shaded := Color(color.r * shade, color.g * shade, color.b * shade, color.a)
-					st.set_color(shaded)
-					st.set_normal((inv_t * normals[index]).normalized())
+					var n := (inv_t * normals[index]).normalized()
+					st.set_uv(model_uv(world_v,n))
+					st.set_color(shaded.srgb_to_linear().lerp(shaded,0.20))
+					st.set_normal(n)
 					st.add_vertex(world_v)
 		st.index()
 		st.commit(built)
@@ -156,21 +176,21 @@ static func mesh(id: String) -> ArrayMesh:
 	return built
 
 static func add(shape: PrimitiveMesh, at: Vector3, color: Color, rotation: Vector3 = Vector3.ZERO, scale: Vector3 = Vector3.ONE, mat_kind: int = MAT_WOOD) -> void:
-	buckets[mat_kind].append([shape, Transform3D(Basis.from_euler(rotation).scaled(scale), at), color])
+	buckets[mat_kind].append([shape, Transform3D(Basis.from_euler(rotation) * Basis.from_scale(scale), at), color])
 
 static func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, mat_kind: int = MAT_WOOD, double_sided: bool = false) -> void:
-	var n1 := (b - a).cross(c - a).normalized()
-	if n1.length_squared() < 0.001:
-		n1 = Vector3.UP
-	var verts := [a, b, c, a, c, d]
-	var norms := [n1, n1, n1, n1, n1, n1]
-	var cols := [color, color, color, color, color, color]
+	# Godot treats clockwise triangles as front-facing. Non-planar cloth and stone
+	# need a separate normal on each half of the quad.
+	var vertices := PackedVector3Array([a, b, c, a, c, d])
+	var normals := PackedVector3Array()
+	for i in [0, 3]:
+		var normal := (vertices[i + 2] - vertices[i]).cross(vertices[i + 1] - vertices[i]).normalized()
+		normals.append_array(PackedVector3Array([normal, normal, normal]))
 	if double_sided:
-		var rn := -n1
-		verts.append_array([a, c, b, a, d, c])
-		norms.append_array([rn, rn, rn, rn, rn, rn])
-		cols.append_array([color, color, color, color, color, color])
-	buckets[mat_kind].append(["raw", verts, norms, cols])
+		for i in [2, 1, 0, 5, 4, 3]:
+			vertices.append(vertices[i])
+			normals.append(-normals[i])
+	buckets[mat_kind].append([vertices, normals, color])
 
 static func box(at: Vector3, size: Vector3, color: Color, rotation: Vector3 = Vector3.ZERO, mat_kind: int = MAT_WOOD) -> void:
 	var shape := BoxMesh.new()
@@ -181,8 +201,8 @@ static func ellipsoid(at: Vector3, size: Vector3, color: Color, rotation: Vector
 	var shape := SphereMesh.new()
 	shape.radius = 0.5
 	shape.height = 1.0
-	shape.radial_segments = 14
-	shape.rings = 8
+	shape.radial_segments = 12
+	shape.rings = 5
 	add(shape, at, color, rotation, size, mat_kind)
 
 static func cylinder(at: Vector3, radius: float, height: float, color: Color, rotation: Vector3 = Vector3.ZERO, top: float = -1.0, mat_kind: int = MAT_WOOD, sides: int = 12) -> void:
@@ -191,6 +211,7 @@ static func cylinder(at: Vector3, radius: float, height: float, color: Color, ro
 	shape.bottom_radius = radius
 	shape.height = height
 	shape.radial_segments = sides
+	shape.rings = 0
 	add(shape, at, color, rotation, Vector3.ONE, mat_kind)
 
 static func beam(a: Vector3, b: Vector3, width: float, color: Color, mat_kind: int = MAT_WOOD) -> void:
@@ -202,6 +223,7 @@ static func beam(a: Vector3, b: Vector3, width: float, color: Color, mat_kind: i
 	shape.bottom_radius = width
 	shape.height = length
 	shape.radial_segments = 8
+	shape.rings = 0
 	var up: Vector3 = (b - a).normalized()
 	var right: Vector3 = Vector3.FORWARD.cross(up).normalized()
 	if right.length_squared() < 0.1:
@@ -233,10 +255,10 @@ static func tapered_box(at: Vector3, bottom_w: float, bottom_d: float, top_w: fl
 # ---------------- CHARACTERS ----------------
 
 static func soldier() -> void:
-	var iron := Color("#2e3739")
-	var steel := Color("#4c595c")
+	var iron := Color("#516166")
+	var steel := Color("#74807d")
 	var bronze := Color("#c6a45e")
-	var crimson := Color("#742925")
+	var crimson := Color("#973e32")
 	var dark_cloth := Color("#23282a")
 	var skin := Color("#c49674")
 	# Armored torso + layered lamellar plates
@@ -274,12 +296,13 @@ static func soldier() -> void:
 	# Curved embossed Qin shield
 	tapered_box(Vector3(0.39, 1.00, -0.11), 0.08, 0.34, 0.07, 0.28, 0.48, iron, MAT_METAL)
 	ellipsoid(Vector3(0.435, 1.01, -0.11), Vector3(0.04, 0.16, 0.14), bronze, Vector3.ZERO, MAT_METAL)
-	# Draped crimson cloak (tapered multi-segment cape)
-	add_quad(
-		Vector3(-0.18, 1.30, 0.14), Vector3(0.18, 1.30, 0.14),
-		Vector3(0.24, 0.72, 0.26), Vector3(-0.24, 0.72, 0.26),
-		crimson, MAT_MATTE, true
-	)
+	# Overlapping folds widen below the shoulder and break up the rear silhouette.
+	for panel in range(5):
+		var left := panel / 5.0
+		var right := (panel + 1) / 5.0
+		var hem_a := Vector3(lerpf(-0.24, 0.24, left), 0.69 + absf(left - 0.5) * 0.14, 0.26 + (panel % 2) * 0.06)
+		var hem_b := Vector3(lerpf(-0.24, 0.24, right), 0.69 + absf(right - 0.5) * 0.14, 0.26 + ((panel + 1) % 2) * 0.06)
+		add_quad(Vector3(lerpf(-0.18, 0.18, left), 1.30, 0.14), Vector3(lerpf(-0.18, 0.18, right), 1.30, 0.14), hem_b, hem_a, crimson, MAT_MATTE, true)
 
 static func worker(kind: String) -> void:
 	var cloth := Color("#8f7250") if kind == "builders" else Color("#c2bea6") if kind == "medicine" else Color("#576f5e")
@@ -325,7 +348,7 @@ static func leg() -> void:
 static func wagon() -> void:
 	var wood := Color("#6b4a30")
 	var oak := Color("#a57f50")
-	var iron := Color("#2e3739")
+	var iron := Color("#516166")
 	var bronze := Color("#b89552")
 	var canvas := Color("#ccb892")
 	# Chassis bed & planks
@@ -354,7 +377,13 @@ static func wagon() -> void:
 		var p1 := Vector3(cos(a1) * 0.58, 1.00 + sin(a1) * 0.54, 0.15)
 		var q0 := Vector3(cos(a0) * 0.58, 1.00 + sin(a0) * 0.54, 0.96)
 		var q1 := Vector3(cos(a1) * 0.58, 1.00 + sin(a1) * 0.54, 0.96)
-		add_quad(p0, p1, q1, q0, canvas, MAT_MATTE, true)
+		var seam := p0.lerp(q0, 0.18)
+		var seam_end := p1.lerp(q1, 0.18)
+		add_quad(p0, p1, seam_end, seam, Color("#854833"), MAT_MATTE, true)
+		add_quad(seam, seam_end, q1, q0, canvas, MAT_MATTE, true)
+		beam(q0, q1, 0.018, wood)
+	# The front yoke joins the shafts above the draught horse.
+	beam(Vector3(-0.45, 0.66, -2.37), Vector3(0.45, 0.66, -2.37), 0.04, wood)
 	# Shafts & yoke bar
 	for x in [-0.45, 0.45]:
 		box(Vector3(x, 0.62, -1.75), Vector3(0.068, 0.078, 1.85), oak, Vector3(-0.05, 0, 0), MAT_WOOD)
@@ -366,13 +395,13 @@ static func wheel() -> void:
 	tire.inner_radius = 0.31
 	tire.outer_radius = 0.37
 	tire.rings = 16
-	tire.ring_segments = 10
+	tire.ring_segments = 6
 	add(tire, Vector3.ZERO, Color("#333b3d"), Vector3(0, 0, PI * 0.5), Vector3.ONE, MAT_METAL)
 	var felloe := TorusMesh.new()
 	felloe.inner_radius = 0.26
 	felloe.outer_radius = 0.32
 	felloe.rings = 16
-	felloe.ring_segments = 10
+	felloe.ring_segments = 6
 	add(felloe, Vector3.ZERO, Color("#6b4b30"), Vector3(0, 0, PI * 0.5), Vector3.ONE, MAT_WOOD)
 	cylinder(Vector3.ZERO, 0.095, 0.17, Color("#a5844c"), Vector3(0, 0, PI * 0.5), 0.095, MAT_METAL, 12)
 	for i in range(12):
@@ -409,6 +438,10 @@ static func ship(sails: bool) -> void:
 			for s in range(4):
 				var hull_c := dark_hull if (s == 1 or s == 2) else timber
 				add_quad(prev_ring[s], prev_ring[s + 1], ring[s + 1], ring[s], hull_c, MAT_WOOD, true)
+			# Raised sheer strake and a contrasting wale trace the hull silhouette.
+			for end in [0,4]:
+				var a: Vector3 = prev_ring[end]; var b: Vector3 = ring[end]
+				add_quad(a,b,b+Vector3.UP*0.115,a+Vector3.UP*0.115,Color("#944b36"),MAT_WOOD,true)
 			# Deck planking between port and starboard gunwales
 			add_quad(prev_ring[0], prev_ring[4], ring[4], ring[0], deck_col, MAT_WOOD, true)
 		prev_ring = ring
@@ -439,13 +472,13 @@ static func ship(sails: bool) -> void:
 			var bulge1 := sin(v1 * PI) * 0.16
 			add_quad(
 				Vector3(0.04, y0, z - bulge0),
-				Vector3(sail_w, y0 + 0.08, z - bulge0 * 0.6),
-				Vector3(sail_w, y1 + 0.08, z - bulge1 * 0.6),
+				Vector3(sail_w * (1.0 - 0.28 * v0), y0 + 0.08 + v0 * 0.19, z + sail_w * 0.44 - bulge0 * 0.6),
+				Vector3(sail_w * (1.0 - 0.28 * v1), y1 + 0.08 + v1 * 0.19, z + sail_w * 0.44 - bulge1 * 0.6),
 				Vector3(0.04, y1, z - bulge1),
-				sail_col, MAT_MATTE, true
+				sail_col if r != rows - 1 else Color("#a6533b"), MAT_MATTE, true
 			)
 			# Bamboo battens across sail
-			beam(Vector3(0.03, y0, z - bulge0), Vector3(sail_w, y0 + 0.08, z - bulge0 * 0.6), 0.016, Color("#7e6540"), MAT_WOOD)
+			beam(Vector3(0.03, y0, z - bulge0), Vector3(sail_w * (1.0 - 0.28 * v0), y0 + 0.08 + v0 * 0.19, z + sail_w * 0.44 - bulge0 * 0.6), 0.016, Color("#7e6540"), MAT_WOOD)
 		# Rigging stay
 		beam(Vector3(0, sail_y1 + 0.15, z), Vector3(0, 0.78, z - 1.05), 0.010, Color("#b8a378"), MAT_MATTE)
 
@@ -460,6 +493,13 @@ static func horse() -> void:
 	ellipsoid(Vector3(0, 0.98, 0.42), Vector3(0.44, 0.56, 0.46), hide, Vector3(-0.12, 0, 0), MAT_MATTE)
 	beam(Vector3(0, 1.05, -0.45), Vector3(0, 1.50, -0.68), 0.145, hide, MAT_MATTE)
 	ellipsoid(Vector3(0, 1.50, -0.80), Vector3(0.22, 0.26, 0.52), hide, Vector3(0.28, 0, 0), MAT_MATTE)
+	# A tapered jaw, muscular crest and paired cheeks merge neck into muzzle.
+	ellipsoid(Vector3(0,1.30,-0.53),Vector3(0.34,0.63,0.37),hide,Vector3(-0.43,0,0))
+	ellipsoid(Vector3(0,1.51,-0.70),Vector3(0.29,0.31,0.32),hide)
+	ellipsoid(Vector3(0,1.42,-1.005),Vector3(0.215,0.185,0.21),hide.lightened(0.12))
+	for side in [-1,1]:
+		beam(Vector3(side*0.12,1.57,-0.73),Vector3(side*0.092,1.43,-1.0),0.016,saddle)
+		beam(Vector3(side*0.10,1.44,-1.0),Vector3(side*0.22,1.10,-0.34),0.012,bronze)
 	# Ears, eyes, mane & flowing tail
 	for x in [-0.08, 0.08]:
 		var ear := PrismMesh.new()
@@ -467,7 +507,7 @@ static func horse() -> void:
 		add(ear, Vector3(x, 1.74, -0.65), dark, Vector3(-0.12, 0, x * 1.4), Vector3.ONE, MAT_MATTE)
 		ellipsoid(Vector3(x * 1.35, 1.55, -0.82), Vector3(0.026, 0.032, 0.026), dark, Vector3.ZERO, MAT_MATTE)
 	beam(Vector3(0, 1.56, -0.56), Vector3(0, 1.15, -0.32), 0.058, dark, MAT_MATTE)
-	beam(Vector3(0, 1.06, 0.56), Vector3(0, 0.56, 0.80), 0.048, dark, MAT_MATTE)
+	ellipsoid(Vector3(0,0.82,0.66),Vector3(0.15,0.65,0.15),dark,Vector3(-0.38,0,0))
 	# Qin war saddle + bronze chest harness
 	tapered_box(Vector3(0, 1.18, 0.0), 0.56, 0.62, 0.48, 0.52, 0.10, saddle, MAT_WOOD)
 	box(Vector3(0, 1.24, -0.24), Vector3(0.44, 0.10, 0.06), bronze, Vector3.ZERO, MAT_METAL)
@@ -476,6 +516,8 @@ static func horse() -> void:
 		beam(Vector3(-0.28, 1.16, z), Vector3(0.28, 1.16, z), 0.022, bronze, MAT_METAL)
 
 static func horse_leg() -> void:
+	ellipsoid(Vector3(0,-0.10,0),Vector3(0.135,0.38,0.17),Color("#704d36"))
+	ellipsoid(Vector3(0,-0.32,0.047),Vector3(0.12,0.125,0.135),Color("#614534"))
 	beam(Vector3.ZERO, Vector3(0, -0.32, 0.055), 0.054, Color("#613e2a"), MAT_MATTE)
 	beam(Vector3(0, -0.32, 0.055), Vector3(0, -0.67, -0.02), 0.036, Color("#413125"), MAT_MATTE)
 	cylinder(Vector3(0, -0.70, -0.045), 0.062, 0.095, Color("#202424"), Vector3.ZERO, 0.052, MAT_WOOD, 10)
@@ -523,6 +565,15 @@ static func tent() -> void:
 		ellipsoid(Vector3(0, 2.40, z), Vector3(0.11, 0.14, 0.11), bronze, Vector3.ZERO, MAT_METAL)
 		for x in [-1.68, 1.68]:
 			beam(Vector3(0, 2.02, z), Vector3(x, 0, z * 1.22), 0.013, Color("#736245"), MAT_MATTE)
+	# Tie back two triangular entrance panels to leave a readable dark doorway.
+	for side in [-1,1]:
+		var foot := Vector3(side*1.16,0.08,-1.44)
+		var knot := Vector3(side*0.87,0.76,-1.49)
+		var peak := Vector3(0,2.14,-1.51)
+		var eave := Vector3(side*1.30,1.13,-1.51)
+		add_quad(peak,eave,foot,knot,cloth.darkened(0.10),MAT_MATTE,true)
+		beam(peak,knot,0.024,trim,MAT_MATTE)
+		beam(knot,foot,0.019,trim,MAT_MATTE)
 	# Rear wall & open front flaps
 	add_quad(Vector3(-1.16, 0, 1.42), Vector3(1.16, 0, 1.42), Vector3(1.24, 1.16, 1.42), Vector3(-1.24, 1.16, 1.42), dark_cloth, MAT_MATTE, true)
 
@@ -533,8 +584,8 @@ static func tower() -> void:
 	var roof := Color("#374442")
 	var bronze := Color("#c6a45e")
 	# Tapered Qin rammed-earth watchtower base + stone foundation plinth
-	tapered_box(Vector3(0, 0.16, 0), 1.66, 1.66, 1.54, 1.54, 0.32, stone_col, MAT_WOOD)
-	tapered_box(Vector3(0, 1.02, 0), 1.48, 1.48, 1.22, 1.22, 1.46, earth, MAT_WOOD)
+	tapered_box(Vector3(0, 0.16, 0), 1.66, 1.66, 1.54, 1.54, 0.32, stone_col, MAT_STONE)
+	tapered_box(Vector3(0, 1.02, 0), 1.48, 1.48, 1.22, 1.22, 1.46, earth, MAT_STONE)
 	# Cantilevered timber watch deck + railings
 	box(Vector3(0, 1.80, 0), Vector3(1.68, 0.16, 1.68), timber, Vector3.ZERO, MAT_WOOD)
 	for x in [-0.68, 0.68]:
@@ -547,36 +598,85 @@ static func tower() -> void:
 	tapered_box(Vector3(0, 2.86, 0), 2.18, 2.18, 1.18, 1.18, 0.30, roof, MAT_WOOD)
 	tapered_box(Vector3(0, 3.16, 0), 1.24, 1.24, 0.24, 0.85, 0.32, roof.lightened(0.05), MAT_WOOD)
 	box(Vector3(0, 3.34, 0), Vector3(0.12, 0.09, 0.92), bronze, Vector3.ZERO, MAT_METAL)
+	for side in [-1,1]:
+		# Courses of tiles step from the ridge down to the projecting eaves.
+		for tile in range(-3,4):
+			var z := tile*0.26
+			beam(Vector3(side*0.16,3.29,z*0.35), Vector3(side*1.08,2.74,z), 0.036,roof.lightened(0.16))
+		for z in [-0.76,0.76]:
+			beam(Vector3(side*0.48,1.54,z*0.84),Vector3(side*0.84,1.80,z),0.065,timber)
 	# Glowing signal-fire brazier mounted on watch deck corner
 	cylinder(Vector3(0.42, 2.12, 0.42), 0.16, 0.18, bronze, Vector3.ZERO, 0.22, MAT_METAL, 10)
 	ellipsoid(Vector3(0.42, 2.28, 0.42), Vector3(0.24, 0.30, 0.24), Color("#ffad4c"), Vector3.ZERO, MAT_GLOW)
 
 static func stone() -> void:
 	# Multi-faceted sculpted low-poly boulder cluster
-	var c1 := Color("#8a836e")
+	var c1 := Color("#938575")
 	var c2 := Color("#746f5d")
 	var main := SphereMesh.new()
 	main.radius = 0.5
 	main.height = 1.0
 	main.radial_segments = 7
 	main.rings = 3
-	add(main, Vector3(0, 0.04, 0), c1, Vector3(0.2, 0.55, 0.18), Vector3(1.22, 0.72, 0.94), MAT_WOOD)
-	add(main, Vector3(0.36, -0.08, 0.22), c2, Vector3(-0.3, 1.1, 0.25), Vector3(0.68, 0.48, 0.62), MAT_WOOD)
+	add(main, Vector3(0, 0.04, 0), c1, Vector3(0.2, 0.55, 0.18), Vector3(1.22, 0.72, 0.94), MAT_STONE)
+	add(main, Vector3(0.36, -0.08, 0.22), c2, Vector3(-0.3, 1.1, 0.25), Vector3(0.68, 0.48, 0.62), MAT_STONE)
+
+static func outcrop() -> void:
+	# A fractured sedimentary ledge, with continuous strata around all faces.
+	var rim := PackedVector2Array([Vector2(-0.92,-0.34), Vector2(-0.48,-0.61), Vector2(0.42,-0.52), Vector2(0.94,-0.18), Vector2(0.77,0.40), Vector2(0.12,0.57), Vector2(-0.71,0.48)])
+	var widths := [1.14, 1.0, 0.96, 1.01, 0.84, 0.78]
+	var heights := [-0.24, 0.24, 0.31, 0.37, 0.71, 0.77]
+	var tones := [Color("#866853"), Color("#a9815a"), Color("#d4ac79"), Color("#ac815c"), Color("#d5b388")]
+	var previous := PackedVector3Array()
+	for course in range(heights.size()):
+		var ring := PackedVector3Array()
+		for k in range(rim.size()):
+			var edge := rim[k]
+			ring.append(Vector3(edge.x * widths[course] + 0.10 * heights[course], heights[course] + edge.x * 0.12 + sin(k * 2.2) * 0.04, edge.y * widths[course]))
+		if course > 0:
+			for k in range(rim.size()):
+				var next := (k + 1) % rim.size()
+				add_quad(previous[k], previous[next], ring[next], ring[k], tones[course-1], MAT_STONE)
+		previous = ring
+	for k in range(1, rim.size()-1):
+		var a := previous[0]; var b := previous[k]; var c := previous[k+1]
+		var n := (c-a).cross(b-a).normalized()
+		buckets[MAT_STONE].append([PackedVector3Array([a,b,c]), PackedVector3Array([n,n,n]), Color("#d6b789")])
 
 static func tree() -> void:
-	# Gnarled pine/cypress trunk with flared roots + tiered foliage
-	cylinder(Vector3(0, 0.18, 0), 0.17, 0.36, Color("#56432b"), Vector3.ZERO, 0.11, MAT_WOOD, 8)
-	cylinder(Vector3(0, 0.76, 0), 0.11, 0.95, Color("#604b31"), Vector3(0.05, 0, -0.04), 0.055, MAT_WOOD, 8)
-	var tiers := [[0.92, 0.78, 0.68, Color("#3f5946")], [1.38, 0.62, 0.64, Color("#49664f")], [1.78, 0.44, 0.56, Color("#547358")], [2.10, 0.25, 0.42, Color("#5e7e61")]]
-	for t in tiers:
-		cylinder(Vector3(0, t[0], 0), t[1], t[2], t[3], Vector3.ZERO, 0.03, MAT_MATTE, 9)
+	var bark := Color("#66533e")
+	beam(Vector3.ZERO, Vector3(0.08, 1.46, 0), 0.078, bark)
+	for i in range(7):
+		var angle := i * 2.40
+		var spread := 0.35 - i * 0.036
+		var y := 0.72 + i * 0.17
+		var tip := Vector3(cos(angle) * spread, y + 0.18, sin(angle) * spread)
+		beam(Vector3(0.05, y - 0.26, 0), tip, 0.038, bark)
+		var crown := SphereMesh.new()
+		crown.radius = 0.5; crown.height = 1.0; crown.radial_segments = 7; crown.rings = 2
+		var radius := 0.96 - i * 0.10
+		add(crown, tip, Color("#3e6352").lerp(Color("#799368"), i/7.0), Vector3(0.06, angle, 0.09), Vector3(radius, 0.38, radius * 0.85), MAT_MATTE)
 
 static func grass() -> void:
-	for i in range(5):
-		var ang := float(i) * TAU / 5.0
-		var leaf := PrismMesh.new()
-		leaf.size = Vector3(0.065, 0.34, 0.022)
-		add(leaf, Vector3(cos(ang) * 0.08, 0.15, sin(ang) * 0.08), Color("#85905a").lightened((i % 2) * 0.06), Vector3(0.18, ang, 0.22), Vector3.ONE, MAT_MATTE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2076
+	for i in range(19):
+		var angle := i*2.39996
+		var outward := Vector3(cos(angle),0,sin(angle))
+		var across := Vector3(-outward.z,0,outward.x)
+		var root := outward*rng.randf_range(0.004,0.09)
+		var reach := rng.randf_range(0.07,0.23)
+		var height := rng.randf_range(0.18,0.38)
+		var half_width := rng.randf_range(0.006,0.013)
+		var tint := Color("#75834f").lerp(Color("#c0ac72"),rng.randf())
+		for j in range(4):
+			var verts := PackedVector3Array()
+			for t in [j/4.0,(j+1)/4.0]:
+				var center: Vector3 = root+Vector3.UP*(height*t*(1.0-0.27*t))+outward*reach*t*t
+				var width: float = half_width*(1.0-0.98*t)
+				verts.append(center-across*width)
+				verts.append(center+across*width)
+			add_quad(verts[0],verts[1],verts[3],verts[2],tint,MAT_MATTE,true)
 
 static func crate() -> void:
 	var wood := Color("#926e47")
@@ -596,7 +696,7 @@ static func well() -> void:
 	var timber := Color("#705033")
 	var roof := Color("#3d4a47")
 	# Octagonal stone wellhead + dark water surface inside
-	cylinder(Vector3(0, 0.24, 0), 0.62, 0.48, stone_col, Vector3.ZERO, 0.58, MAT_WOOD, 8)
+	cylinder(Vector3(0, 0.24, 0), 0.62, 0.48, stone_col, Vector3.ZERO, 0.58, MAT_STONE, 8)
 	cylinder(Vector3(0, 0.46, 0), 0.44, 0.05, Color("#1f3b40"), Vector3.ZERO, 0.44, MAT_METAL, 8)
 	# Timber windlass + protective gable eaves
 	for x in [-0.62, 0.62]:

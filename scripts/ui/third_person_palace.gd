@@ -56,6 +56,9 @@ func _ready() -> void:
 	world_container.add_child(world_view)
 	world = PalaceWorld.new()
 	world_view.add_child(world)
+	if not OS.has_feature("web") and not world.software_renderer:
+		world_container.stretch_shrink = 1
+		world_view.msaa_3d = Viewport.MSAA_2X
 	world.interaction_requested.connect(on_interaction)
 	world_view.physics_object_picking = false
 	dialog_background = Panel.new()
@@ -411,7 +414,7 @@ func reset_navigation() -> void:
 	selected="verify"
 	world.player.position=Vector3(0,0.05,7)
 	world.yaw=0
-	world.pitch=0.38
+	world.pitch=PalaceWorld.DEFAULT_PITCH
 	world.walking_to_click=false
 	current_id=""
 	restore_navigation_pending=false
@@ -494,7 +497,7 @@ func restore_navigation() -> void:
 	if not pos is Array or pos.size()!=3:return
 	var point:=Vector3(float(pos[0]),float(pos[1]),float(pos[2]))
 	if point.is_finite() and absf(point.x)<10.8 and point.z>-14 and point.z<14:
-		world.player.position=Vector3(point.x,0.05,point.z)
+		world.player.position=world.restored_position(point)
 		world.yaw=float(navigation.get("yaw",0))
 		world.update_camera(1)
 
