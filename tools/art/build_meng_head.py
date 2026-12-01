@@ -5,11 +5,16 @@ import numpy as np
 from PIL import Image
 from build_shahe_head import image, sample, soften
 from gltf_mesh import Geometry, export_mesh, normalized
+from witness_eyes import EYES, EYE_MATERIAL, Eye, build_globes, build_lids, cut_face
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "assets/models"
 TAU = 2*np.pi
 SCALE = .00122
+APERTURES = {
+    -1: Eye(10.9, 35.8, 126.8, 127.0, 4.6, 3.6, .533),
+     1: Eye(10.6, 36.9, 126.7, 127.2, 4.8, 3.45, .571),
+}
 # Image row, half width at the skin, midline profile, cheek plane and far skull.
 SHAPE = np.array([
     [34,38,1579,1579,1656],[43,48,1563,1563,1664],[55,56,1547,1547,1669],
@@ -162,21 +167,7 @@ def beard(mesh):
         mesh.tube("Silver beard" if i%4==0 else "Grey beard",path,[.00032,.00028,.00016,.000057],5)
 
 def express(study):
-    for sign,side in [(-1,"left"),(1,"right")]:
-        u,v=np.meshgrid(np.linspace(0,1,31),np.linspace(0,1,13))
-        x=sign*(8.5+32.7*u)
-        arc=np.sin(np.pi*u)
-        line=124.8-3.66*arc-1.7*u
-        opening=line+(v-.70)*1.25*arc
-        closing=line+(v-.25)*8.7*arc
-        colors=sample(study,1159+x,line-3.9+3.2*v)
-        image("meng_"+side+"_blink.jpg",colors)
-        uv=np.stack([u,v],-1)
-        skin,blink=Geometry(),Geometry()
-        skin.grid("Lid",patch(x,opening,.0011),uv,reverse=sign>0)
-        blink.grid("Lid",patch(x,closing,.0016),uv,reverse=sign>0)
-        export_mesh(MODELS/("meng_quay_"+side+"_lid.glb"),skin,
-                    {"Lid":([1.,1.,1.],"materials/meng_"+side+"_blink.jpg",.87,None)},poses={"Blink":blink})
+    build_lids(study,1159,.994,patch,APERTURES,MODELS,"meng_quay","meng",sample,image)
     u,v=np.meshgrid(np.linspace(-1,1,33),np.linspace(0,1,9))
     y=182.5+1.05*u*u
     arc=1-u*u
@@ -202,13 +193,15 @@ def build():
     y=top+(jaw_line(a)-top)*t
     face=positions(a,y)
     uv=face_uv(a,y)
-    m.grid("Skin",face,uv,reverse=True)
+    cut_face(m,"Skin",face,uv,a,y,face[:,:,0]/SCALE,APERTURES)
+    build_globes(m,patch,APERTURES,SCALE)
     throat(m,study)
     ears(m,study)
     bound_hair(m)
     beard(m)
     export_mesh(MODELS/"meng_quay_registered_head.glb",m,{
         "Skin":([1,1,1],"materials/meng_registered_skin.jpg",.85,None),
+        EYES:EYE_MATERIAL,
         "Throat":([1,1,1],"materials/meng_quay_throat.jpg",.88,None),
         "Ear":([1,1,1],"materials/meng_quay_ear.jpg",.87,None),
         "Combed hair":([1,1,1],"materials/meng_quay_cap.jpg",.67,None),

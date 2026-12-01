@@ -4,6 +4,8 @@ extends Node3D
 var curtain_rows: Array[MeshInstance3D]=[]
 var sovereign_lids: MeshInstance3D
 var sovereign_eyes: ShaderMaterial
+var witness_eyes: ShaderMaterial
+var eye_center: Vector3
 var joints: Dictionary[String, Node3D] = {}
 
 static func create(role: String) -> HeroPerformer:
@@ -33,6 +35,7 @@ static func create(role: String) -> HeroPerformer:
 			performer.curtain_rows.append(row)
 	if role=="shahe":
 		(performer.joints["Head"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_registered_head")
+		performer.bind_witness_eyes(Vector3(.034,.144,.086),.64)
 		(performer.joints["LeftLid"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_left_lid")
 		(performer.joints["RightLid"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_right_lid")
 		(performer.joints["Mouth"] as MeshInstance3D).mesh=FieldAssets.mesh("shahe_mouth")
@@ -40,6 +43,7 @@ static func create(role: String) -> HeroPerformer:
 		var head:=performer.joints["Head"] as MeshInstance3D
 		head.mesh=FieldAssets.mesh("meng_quay_registered_head")
 		head.position.y-=.022
+		performer.bind_witness_eyes(Vector3(.029,.141,.071),.46)
 		(performer.joints["LeftLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_left_lid")
 		(performer.joints["RightLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_right_lid")
 		(performer.joints["Mouth"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_mouth")
@@ -57,6 +61,28 @@ func bind_sovereign_eyes() -> void:
 		if head.mesh.surface_get_material(i).resource_name=="Imperial eyes":
 			head.set_surface_override_material(i,sovereign_eyes)
 			break
+
+func bind_witness_eyes(center: Vector3, saturation: float) -> void:
+	var head := joints.Head as MeshInstance3D
+	for surface in head.mesh.get_surface_count():
+		if head.mesh.surface_get_material(surface).resource_name == "Witness eyes":
+			eye_center = center
+			witness_eyes = ShaderMaterial.new()
+			witness_eyes.shader = preload("res://shaders/witness_eyes.gdshader")
+			witness_eyes.set_shader_parameter("eye_atlas",preload("res://assets/models/materials/brown_iris.png"))
+			witness_eyes.set_shader_parameter("iris_saturation",saturation)
+			head.set_surface_override_material(surface,witness_eyes)
+			break
+
+func aim_witness_eyes(target: Vector3) -> void:
+	if witness_eyes == null:
+		return
+	var local: Vector3 = joints.Head.to_local(target)
+	for sign in [-1.0,1.0]:
+		var ray := local - Vector3(eye_center.x * sign,eye_center.y,eye_center.z)
+		var angle := Vector2(ray.x,-ray.y) / maxf(.24,ray.z)
+		var shift := (angle * Vector2(.103,.090)).clamp(Vector2(-.064,-.042),Vector2(.064,.056))
+		witness_eyes.set_shader_parameter("left_gaze" if sign < 0.0 else "right_gaze",shift)
 
 func look_at_memorial(target: Vector3) -> void:
 	var local: Vector3=joints.Head.to_local(target)

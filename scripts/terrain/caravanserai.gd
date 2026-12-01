@@ -179,6 +179,7 @@ static func guild_quay(board: TerrainBoard) -> void:
 	var merchant := HeroPerformer.create("shahe")
 	accounts.add_child(merchant)
 	MerchantGuildView.seat_merchant(merchant)
+	merchant.aim_witness_eyes(accounts.to_global(MerchantGuildView.RIGHT_TALLY))
 	for part: MeshInstance3D in merchant.find_children("*", "MeshInstance3D", true, false):
 		part.visibility_range_end = 5.0
 

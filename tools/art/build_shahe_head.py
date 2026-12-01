@@ -4,11 +4,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from gltf_mesh import Geometry, export_mesh, normalized
+from witness_eyes import EYES, EYE_MATERIAL, Eye, build_globes, build_lids, cut_face
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "assets/models"
 SCALE = .00064
 TAU = 2*np.pi
+APERTURES = {
+    -1: Eye(26.1, 77.8, 197.0, 193.3, 10.1, 7.1, .565),
+     1: Eye(26.2, 81.5, 196.9, 192.7, 10.1, 7.1, .547),
+}
 # Scanline, front half-width, facial center, side of the face, back of the skull.
 PROFILE = np.array([
     [9,12,978,978,1019],[18,60,907,907,1088],[33,96,875,875,1119],
@@ -170,24 +175,6 @@ def neck(mesh):
     colors=np.repeat(tint[:,:,None],3,axis=2).reshape(-1,3)
     mesh.grid("Neck",np.stack((x,y,z),-1),uv,tint=colors)
 
-def eyelids(study):
-    for sign,side in [(-1,"left"),(1,"right")]:
-        u,v=np.meshgrid(np.linspace(0,1,39),np.linspace(0,1,13))
-        dx=sign*(23+58*u)
-        arc=np.sin(np.pi*u)
-        crease=192-7.5*arc-1.4*u
-        open_y=crease+(v-.8)*3.1*arc
-        shut_y=crease+(v-.44)*15.8*arc
-        uv=np.stack([u,v],-1)
-        # Upper eyelid pigment sampled immediately above the eyelashes.
-        color=sample(study,336+dx,crease-5.2+3.2*v)
-        image("shahe_"+side+"_blink.jpg",(color*.96)+(4*np.sin(np.pi*v))[...,None])
-        m=Geometry()
-        pose=Geometry()
-        m.grid("Lid",patch(dx,open_y,.0012),uv,reverse=sign>0)
-        pose.grid("Lid",patch(dx,shut_y,.0017),uv,reverse=sign>0)
-        export_mesh(MODELS/("shahe_"+side+"_lid.glb"),m,{"Lid":([1,1,1],"materials/shahe_"+side+"_blink.jpg",.81,None)},poses={"Blink":pose})
-
 def mouth():
     u,v=np.meshgrid(np.linspace(-1,1,37),np.linspace(0,1,13))
     center=315.5+.9*u*u
@@ -211,7 +198,8 @@ def build():
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,181),np.linspace(9,414,147))
     head=points(a,y)
     uv=coords(a,y)
-    mesh.grid("Face",head,uv,reverse=True)
+    cut_face(mesh,"Face",head,uv,a,y,head[:,:,0]/SCALE,APERTURES)
+    build_globes(mesh,patch,APERTURES,SCALE)
     mesh.face("Face",head[0,:-1],[0,1,0],uv=uv[0,:-1])
     mesh.face("Face",head[-1,:-1],[0,-1,0],uv=uv[-1,:-1])
     neck(mesh)
@@ -219,10 +207,11 @@ def build():
     hair_knot(mesh)
     export_mesh(MODELS/"shahe_registered_head.glb",mesh,{
         "Face":([1,1,1],"materials/shahe_registered_face.jpg",.86,None),
+        EYES:EYE_MATERIAL,
         "Neck":([1,1,1],"materials/shahe_throat.jpg",.92,None),
         "Swept hair":([1,1,1],"materials/shahe_swept_hair.jpg",.67,None),
     })
-    eyelids(study)
+    build_lids(study,336,.97,patch,APERTURES,MODELS,"shahe","shahe",sample,image)
     mouth()
 
 if __name__=="__main__":

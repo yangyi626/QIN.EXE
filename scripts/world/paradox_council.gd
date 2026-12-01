@@ -47,6 +47,7 @@ func pose(time: float,answering: bool,age: float,duration: float) -> void:
 	slip.position=LOWERED.lerp(RAISED,lift)
 	var breathing:=sin(time*1.26)
 	meng.look_toward(.13+.05*lift,.10-.16*lift+.012*breathing,0.)
+	meng.aim_witness_eyes(to_global(Vector3(.30,1.28,.50)) if answering else slip.global_position)
 	var blink:=maxf(0.,1.-absf(fmod(time+.69,4.72)-.12)/.12)
 	for lid in ["LeftLid","RightLid"]:meng.joints[lid].set_blend_shape_value(0,blink)
 	var speech:=clampf(.45+.32*sin(age*14.)+.20*sin(age*21.),0.,1.) if answering and remaining>0. else 0.

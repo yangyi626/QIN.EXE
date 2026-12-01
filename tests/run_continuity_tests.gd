@@ -723,6 +723,16 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	MerchantGuildView.rest_hands(guild.witness,0.0)
 	var chosen_head := guild.witness.joints["Head"] as MeshInstance3D
 	check(chosen_head.mesh == FieldAssets.mesh("shahe_registered_head"), "the playable guild uses the re-sculpted head under its original pose rig")
+	var merchant_eyes := guild.witness.witness_eyes
+	var inspector_eyes := guild.inspector.witness_eyes
+	check(merchant_eyes != null and inspector_eyes != null and merchant_eyes != inspector_eyes,
+		"both witnesses have separate gaze materials")
+	if merchant_eyes != null:
+		guild.witness.aim_witness_eyes(chosen_head.to_global(Vector3(-1,.145,1)))
+		var leftward: Vector2 = merchant_eyes.get_shader_parameter("left_gaze")
+		guild.witness.aim_witness_eyes(chosen_head.to_global(Vector3(1,.145,1)))
+		var rightward: Vector2 = merchant_eyes.get_shader_parameter("left_gaze")
+		check(leftward.x < -.045 and rightward.x > .045, "Shahe follows a target on either side of the accounts")
 	var previous_clock := guild.elapsed
 	var previous_speaker := guild.speaker
 	var previous_age := guild.voice_age

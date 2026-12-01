@@ -157,6 +157,7 @@ func pose_witness(speaking: bool) -> void:
 	# He looks toward the questioner before returning his eyes to the tally.
 	var gaze := -.32 if talking else -.14
 	face_pose(talking, gaze + .047 * sin(elapsed * .7), .062 + .034 * cos(elapsed))
+	witness.aim_witness_eyes(camera.position if talking else RIGHT_TALLY)
 	# Both hands lie palm-down. While speaking, his right fingers slide along the ruled entries.
 	var reading := .024 * sin(voice_age * 2.2) if talking else 0.0
 	rest_hands(witness, reading)
@@ -165,6 +166,7 @@ func pose_witness(speaking: bool) -> void:
 	var reporting := speaking and speaker == "meng"
 	var waybill_gaze := .08 * sin(voice_age * 2.1) if reporting else .0
 	inspector.look_toward(-.12 + .055 * sin(elapsed * .73), .025 + waybill_gaze, 0)
+	inspector.aim_witness_eyes(camera.position if reporting else witness.joints.Head.global_position)
 	var blink := maxf(0, 1.0 - absf(fmod(elapsed + 1.72, 5.37) - .11) / .10)
 	for lid in ["LeftLid", "RightLid"]:
 		(inspector.joints[lid] as MeshInstance3D).set_blend_shape_value(0, blink)
