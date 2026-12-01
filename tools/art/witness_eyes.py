@@ -25,7 +25,7 @@ class Eye:
         return center-self.upper*arc,center+self.lower*arc
 
 
-def cut_face(mesh, material, points, uv, angle, row, x, eyes):
+def cut_face(mesh, material, points, uv, angle, row, x, eyes, additional_cuts=None):
     """Clip the regular surface where the eyelid curves cut its triangles."""
     cols=points.shape[1]
     first=np.arange((points.shape[0]-1)*cols).reshape(-1,cols)[:,:-1].ravel()
@@ -38,6 +38,8 @@ def cut_face(mesh, material, points, uv, angle, row, x, eyes):
         top,bottom=eye.outline(u)
         signed=np.maximum.reduce([eye.inner-distance,distance-eye.outer,top-row,row-bottom])
         margin=np.minimum(margin,np.where(np.abs(angle)<np.pi/2,signed,100))
+    if additional_cuts is not None:
+        margin=np.minimum(margin,additional_cuts)
     distance=margin.ravel()
     keep=distance[faces]>=0
     positions=list(points.reshape(-1,3))

@@ -25,12 +25,13 @@ void fragment() {
 	sclera *= mix(vec3(.45, .35, .27), vec3(.73, .65, .54), lid_shadow);
 	sclera = mix(sclera, vec3(.112, .057, .038), corner * .56);
 	vec3 iris = texture(eye_atlas, atlas_center + turned).rgb;
-	float iris_gray = dot(iris, vec3(.35, .50, .15));
-	iris = mix(iris_gray * vec3(1.17,1.02,.79), iris, iris_saturation) * mix(.69,.99,lid_shadow);
+	float iris_grain = dot(iris, vec3(.62, .28, .10));
+	vec3 iris_tint = mix(vec3(1.07,.73,.51), vec3(1.25,.68,.39), iris_saturation);
+	iris = iris_grain * iris_tint * mix(.76,1.04,lid_shadow);
 	ALBEDO = mix(iris, sclera, smoothstep(.112-edge, .120+edge, radius));
 	vec2 corneal_highlight = (turned + vec2(.028,.033) + VIEW.xy * .13) * vec2(.88,1.11);
 	float reflected_sky = exp(-dot(corneal_highlight, corneal_highlight) / .00023);
-	EMISSION = vec3(.13,.127,.115) * reflected_sky;
-	ROUGHNESS = mix(.17, .31, corner);
-	SPECULAR = .59;
+	EMISSION = vec3(.052,.050,.046) * reflected_sky;
+	ROUGHNESS = mix(.25, .55, corner);
+	SPECULAR = .22;
 }
