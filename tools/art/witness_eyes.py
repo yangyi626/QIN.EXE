@@ -67,18 +67,21 @@ def cut_face(mesh, material, points, uv, angle, row, x, eyes, additional_cuts=No
 def build_globes(mesh, patch, eyes, meters_per_pixel):
     u,v=np.meshgrid(np.linspace(-.035,1.035,53),np.linspace(0,1,25))
     clamped=np.clip(u,0,1)
-    arc=np.sin(np.pi*clamped)**.82
     for sign,eye in eyes.items():
         top,bottom=eye.outline(clamped)
         x=sign*(eye.inner+(eye.outer-eye.inner)*u)
         # Recess the corners. The pad under the aperture overlaps the cut by one millimeter.
         row=top-.95+(bottom-top+1.9)*v
-        arch=np.sin(np.pi*v)**.84*arc
-        sphere=patch(x,row,-.0012+.0039*arch)
+        sphere=patch(x,row,globe_depth(clamped,v))
         center_x=sign*(eye.inner+(eye.outer-eye.inner)*eye.iris)
         center_y=eye.outline(eye.iris)[0]+(eye.upper+eye.lower)*.30
         uv=atlas_uv(x, row, center_x, center_y, meters_per_pixel)
         mesh.grid(EYES,sphere,uv,reverse=sign>0)
+
+def globe_depth(u,v):
+    arc=np.sin(np.pi*np.clip(u,0,1))**.82
+    arch=np.sin(np.pi*np.clip(v,0,1))**.84*arc
+    return -.0012+.0039*arch
 
 
 def atlas_uv(x,row,cx,cy,meters_per_pixel):
@@ -88,7 +91,8 @@ def atlas_uv(x,row,cx,cy,meters_per_pixel):
     return np.stack([.707+(x-cx)*extent,.298+(row-cy)*extent],-1)
 
 
-def build_lids(study, source_center, source_scale, patch, eyes, model_folder, prefix, texture_prefix, sample, image):
+def build_lids(study, source_center, source_scale, patch, eyes, model_folder, prefix,
+               texture_prefix, sample, image, fit_globes=False):
     u,v=np.meshgrid(np.linspace(-.011,1.011,55),np.linspace(0,1,20))
     p=np.clip(u,0,1)
     arc=np.sin(np.pi*p)**.80
@@ -104,13 +108,25 @@ def build_lids(study, source_center, source_scale, patch, eyes, model_folder, pr
         # iris halfway through its shape key as well as at full closure.
         closed_depth=.0011+(.0021*np.sin(np.pi*v)**.6+.0049*v*v)*arc
         opened=Geometry()
-        closed=Geometry()
         opened.grid("Lid",patch(x,open_row,.0008+.0009*v*arc),uv,reverse=sign>0)
-        closed.grid("Lid",patch(x,shut_row,closed_depth),uv,reverse=sign>0)
+        poses={}
+        for name,amount in ([("Blink",1.),("MidBlink",.5)] if fit_globes else [("Blink",1.)]):
+            row=open_row+(shut_row-open_row)*amount
+            depth=closed_depth
+            if fit_globes:
+                latitude=(row-top+.95)/(bottom-top+1.9)
+                depth=np.maximum(.00055+.00028*arc,globe_depth(p,latitude)+.00045)
+            shape=Geometry()
+            shape.grid("Lid",patch(x,row,depth),uv,reverse=sign>0)
+            poses[name]=shape
         palette=sample(study,source_center+source_scale*x,open_row-.60-.80*v)
         tint=1-.14*np.exp(-((v-.995)/.16)**2)*arc
+        if fit_globes:
+            skin=sample(study,source_center+source_scale*x,top-1.5-(2+7.8*(1-v))*arc)
+            blend=.33*np.sin(np.pi*v)**.75*arc
+            palette=palette*(1-blend[...,None])+skin*blend[...,None]
         texture=f"{texture_prefix}_{side}_blink.jpg"
         image(texture,palette*tint[...,None])
         export_mesh(model_folder/f"{prefix}_{side}_lid.glb",opened,
                     {"Lid":([1,1,1],f"materials/{texture}",.79,None)},
-                    poses={"Blink":closed})
+                    poses=poses)

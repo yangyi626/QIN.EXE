@@ -131,8 +131,7 @@ func respond(cue: Dictionary) -> void:
 func face_pose(talking: bool,yaw_head: float,pitch_head: float) -> void:
 	witness.look_toward(yaw_head,pitch_head,0)
 	var blink:=maxf(0,1-absf(fmod(elapsed+.72,4.61)-.115)/.11)
-	for id in ["LeftLid","RightLid"]:
-		(witness.joints[id] as MeshInstance3D).set_blend_shape_value(0,blink)
+	witness.blink_witness(blink)
 	var articulation:=clampf(.37+.35*sin(12.7*voice_age)+.25*sin(20.6*voice_age),0,1) if talking and voice_age<voice_duration else 0.0
 	(witness.joints["Mouth"] as MeshInstance3D).set_blend_shape_value(0,articulation)
 

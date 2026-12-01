@@ -84,6 +84,16 @@ func aim_witness_eyes(target: Vector3) -> void:
 		var shift := (angle * Vector2(.103,.090)).clamp(Vector2(-.064,-.042),Vector2(.064,.056))
 		witness_eyes.set_shader_parameter("left_gaze" if sign < 0.0 else "right_gaze",shift)
 
+func blink_witness(amount: float) -> void:
+	for id in ["LeftLid","RightLid"]:
+		var lid := joints[id] as MeshInstance3D
+		if lid.get_blend_shape_count() > 1 and lid.mesh.get_blend_shape_name(1) == &"MidBlink":
+			# Follow the globe in two arcs so the closed lid lies flat past the iris.
+			lid.set_blend_shape_value(0,maxf(0.0,2.0*amount-1.0))
+			lid.set_blend_shape_value(1,1.0-absf(2.0*amount-1.0))
+		else:
+			lid.set_blend_shape_value(0,amount)
+
 func look_at_memorial(target: Vector3) -> void:
 	var local: Vector3=joints.Head.to_local(target)
 	for side in [-1,1]:
