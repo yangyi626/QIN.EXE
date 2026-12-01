@@ -22,6 +22,9 @@ MATS={
  HAIR:([.24,.22,.20],"materials/combed_hair.jpg",.72,None),
  LOCK:([.049,.039,.032],None,.64,None),
  "Collar linen":([.43,.43,.41],"environment/harbor_pilot_weave.jpg",.94,"environment/harbor_pilot_weave_n.jpg"),
+ "Weathered canvas":([.20,.18,.146],"environment/harbor_pilot_weave.jpg",.94,"environment/harbor_pilot_weave_n.jpg"),
+ "Boot hide":([.135,.098,.065],"materials/tooling.png",.89,None),
+ "Boot wrapping":([.22,.160,.115],"environment/grain_canvas.jpg",.97,None),
  COAT:([.15,.22,.31],"environment/grain_robe.jpg",.93,None),
  LINEN:([.75,.60,.48],"environment/harbor_pilot_weave.jpg",.94,"environment/harbor_pilot_weave_n.jpg"),
  TRIM:([.145,.118,.105],"materials/tooling.png",.78,None),
@@ -245,15 +248,17 @@ def boots_and_coat(m):
     for side in [-1,1]:
         dz=side*.065
         p=curve([[side*.095,.91,0],[side*.112,.63,.012],[side*.130,.42,dz],[side*.139,.12,dz]],np.linspace(0,1,16))
-        m.tube(LINEN,p,np.interp(np.linspace(0,1,16),[0,.3,.72,1],[.094,.098,.085,.060]),30)
+        m.tube("Weathered canvas",p,np.interp(np.linspace(0,1,16),[0,.3,.72,1],[.094,.098,.085,.060]),30)
         a=np.linspace(0,TAU,39);rings=[]
         for y,rx,rz,shift in [(.012,.066,.134,.047),(.034,.069,.140,.049),(.064,.067,.137,.049),(.093,.063,.107,.030),(.137,.061,.069,0),(.173,.063,.068,0)]:
             rings.append(np.stack([side*.139+rx*np.sin(a),y+np.zeros_like(a),dz+shift+rz*np.cos(a)],-1))
-        shoe=np.asarray(rings);m.grid(TRIM,shoe,shoe[:,:,[0,2]]*6)
+        shoe=np.asarray(rings);m.grid("Boot hide",shoe,shoe[:,:,[0,2]]*6)
+        sole=np.stack([shoe[0]-[0,.008,0],shoe[0]+[0,.006,0],shoe[1]])
+        m.grid(TRIM,sole,sole[:,:,[0,2]]*6)
         for j in range(6):
             a=np.linspace(0,TAU,35);r=.068+.0025*j
             loop=np.stack([side*.136+r*np.sin(a),.172+j*.029+.014*np.cos(a+(.7 if j%2 else -.9)),dz+r*np.cos(a)],-1)
-            m.tube(LACE,loop,.008,7)
+            m.tube("Boot wrapping",loop,.008,7)
     garment_rows(m,COAT,[(.33,.22,.16),(.36,.223,.16),(.53,.218,.163),(.74,.213,.155),
                 (.93,.195,.139),(1.045,.157,.117),(1.16,.163,.116),(1.33,.17,.119),(1.44,.178,.110),(1.477,.108,.076),(1.492,.059,.059)],hem=.115)
     for side in [-1,1]:

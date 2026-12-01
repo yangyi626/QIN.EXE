@@ -32,13 +32,14 @@ void fragment(){
 	float fresnel=pow(1.-clamp(dot(normal,sight),0.,1.),3.4);
 	float shine=pow(max(0.,dot(normal,normalize(sight+normalize(vec3(-.43,.55,.72))))),86.);
 	vec3 deep=mix(vec3(.022,.116,.133),vec3(.16,.31,.40),fresnel)+wind.b*.024;
-	vec2 uv=(p+vec2(13.0,13.0))/vec2(36.0,28.0);
+	vec2 chart_extent=vec2(46.0,28.0);
+	vec2 uv=(p+vec2(13.0,13.0))/chart_extent;
 	float surveyed=step(0.,uv.x)*step(0.,uv.y)*step(uv.x,1.)*step(uv.y,1.);
 	float floor_y=texture(seabed,clamp(uv,0.,1.)).r*1.60-.95;
 	float column=pos.y-floor_y;
 	float shallow=(1.-smoothstep(.03,.54,column))*surveyed;
 	float shore=distance_to_shore(uv,pos.y);
-	vec2 reach=vec2(.094/36.,.094/28.);
+	vec2 reach=vec2(.094)/chart_extent;
 	vec2 gradient=vec2(distance_to_shore(uv+vec2(reach.x,0.),pos.y)-shore,
 		distance_to_shore(uv+vec2(0.,reach.y),pos.y)-shore);
 	vec2 seaward=gradient/max(length(gradient),.038);
@@ -74,5 +75,15 @@ void fragment(){
 	}
 	ocean=mix(ocean,vec3(.48,.61,.67),smoothstep(27.,175.,distance(CAMERA_POSITION_WORLD,pos))*.48);
 	float whitecap=smoothstep(.86,.965,wind.b*.75+chop.b*.25)*(.23+.77*line);
-	ALBEDO=mix(ocean,vec3(.76,.85,.84),clamp(wash*1.05+whitecap*.52,0.,.93))+vec3(.69,.68,.53)*shine;
+	// Offshore crests travel across the mouth, breaking into short patches in the wind.
+	float front=p.x+.23*(p.y-9.4)+.48*sin(.33*p.y)+.21*sin(.73*p.y+.31*p.x);
+	float crest_phase=fract(front*.328+t*.39+.075*(wind.b-.5));
+	float crest_width=max(fwidth(front*.328),.008);
+	float crest=smoothstep(.67,.89,crest_phase)*(1.-smoothstep(.94,1.01+crest_width,crest_phase));
+	float open_water=smoothstep(21.4,27.2,p.x)*(1.-smoothstep(49.,71.,p.x))
+		*smoothstep(-3.4,2.5,p.y)*(1.-smoothstep(19.,26.,p.y))*(1.-shallow);
+	float spread=smoothstep(.13,.56,wind.b*.54+film.b*.20+.21*sin(p.y*2.13+p.x*.49)+.11);
+	float breakers=open_water*crest*spread*(.44+.56*line);
+	ocean*=1.-.13*open_water*spread*smoothstep(.29,.71,crest_phase)*(1.-crest);
+	ALBEDO=mix(ocean,vec3(.76,.85,.84),clamp(wash*1.05+whitecap*.52+breakers,0.,.93))+vec3(.69,.68,.53)*shine;
 }

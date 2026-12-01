@@ -312,13 +312,17 @@ func axis_positions(half_extent: float, divisions: int) -> PackedFloat32Array:
 		for i in range(divisions+1):values.append(lerpf(-half_extent,half_extent,float(i)/divisions))
 		values.append_array(extra)
 		return values
-	if definition["id"] in ["europe", "steppe"]:
+	if definition["id"] in ["europe", "steppe", "americas"]:
 		var outside:=PackedFloat32Array()
 		var end:=half_extent
 		var steppe: bool = definition["id"] == "steppe"
+		var harbor_region: bool = definition["id"] == "americas"
+		var surveyed_limit:=30.0 if half_extent >= 12.0 else 13.8
 		while end < (82.0 if steppe else 120.0):
 			if steppe:
 				end += .25 if end < 23.0 else (1.6 if end < 42.0 else 3.5)
+			elif harbor_region:
+				end += .26 if end < surveyed_limit else (1.08 if end < 49.0 else 3.5)
 			else:
 				end += .54 if end < 32.0 else (1.24 if end < 77.0 else 3.5)
 			outside.append(end)

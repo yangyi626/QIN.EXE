@@ -469,10 +469,35 @@ func run() -> void:
     var chart_height:=heights.get_pixelv(texel).r*1.6-.95
     measured=measured and not bed.is_empty() and absf(chart_height-bed.position.y)<.035
    check(measured,"shallow-water chart includes the rendered submerged steps at the inlet")
+   var lee_measured:=true
+   for x in [18.5,21.3,24.6,26.2]:
+    var shore:=ExpeditionLandscape.lee_waterline(x)
+    var inland:=Vector2(x,shore-.75)
+    var water:=Vector2(x,shore+.78)
+    for pt:Vector2 in [inland,water]:
+     var ray:=Vector3(pt.x,2.,pt.y)
+     var bed:=bottom.intersect_segment(ray,ray-Vector3.UP*4.)
+     var texel:=Vector2i((pt+Vector2(13,13))*32.)
+     var chart_height:=heights.get_pixelv(texel).r*1.6-.95
+     lee_measured=lee_measured and not bed.is_empty() and absf(chart_height-bed.position.y)<.04
+    lee_measured=lee_measured and region.height_at(inland.x,inland.y)>HarborCoast.SEA
+    lee_measured=lee_measured and region.height_at(water.x,water.y)<HarborCoast.SEA
+   check(lee_measured,"the tide atlas uses both sides of the new, continuous lee beach")
 
    harbor.next_view(region)
    check(region.camera.position.distance_to(HarborCoast.wharf_point(HarborLandingView.EYE))<.01,"the fleet and the landing inquiry can see the same chart table from the same berth")
    harbor.next_view(region)
+   var fastened:=harbor.mooring_lines.size()==2
+   for time in [0.,4.5,13.2]:
+    harbor.step_tide(time)
+    for index in harbor.mooring_lines.size():
+     var line:=harbor.mooring_lines[index]
+     var quay_tie: Vector3=HarborCoast.DOCK_CLEATS[index]+Vector3.UP*.117
+     var ship_tie: Vector3=harbor.moored[0].transform*(HarborCoast.HULL_CLEATS[index]+Vector3.UP*.091)
+     fastened=fastened and line.position.is_equal_approx(quay_tie)
+     fastened=fastened and (line.transform*Vector3.BACK).is_equal_approx(ship_tie)
+   harbor.step_tide(0.)
+   check(fastened,"both lines stay tied to the deck and their moving hull as the tide changes")
    var plank:=HarborCoast.wharf_point(Vector3(1.59,.064,-1.90))
    var inbound:=harbor.moored[0]
    var inv_hull:=inbound.global_transform.affine_inverse()

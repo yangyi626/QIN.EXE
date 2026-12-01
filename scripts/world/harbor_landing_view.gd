@@ -1,8 +1,8 @@
 class_name HarborLandingView
 extends FieldInvestigationView
 ## Read the instruments and documents on the working dock of the actual harbor.
-const EYE := Vector3(.06,1.48,2.51)
-const FOCUS := Vector3(.04,1.04,-1.46)
+const EYE := HarborCoast.LANDING_EYE
+const FOCUS := HarborCoast.LANDING_AIM
 var chapter: Dictionary
 var board: TerrainBoard
 var elapsed:=0.0

@@ -16,7 +16,14 @@ void fragment() {
 	vec3 stone=texture(basalt,shore*.52).rgb;
 	vec3 canopy=texture(forest,shore*.37).rgb;
 	float gravel=smoothstep(.15,.65,beach.r+wet*.32);
-	ALBEDO=mix(mix(beach,stone,gravel*.65),canopy,smoothstep(.09,.68,wrack));
+	float lee=smoothstep(16.05,18.11,shore.x)*(1.-smoothstep(26.6,29.48,shore.x))
+		*smoothstep(3.74,5.16,shore.y)*(1.-smoothstep(8.26,9.14,shore.y));
+	float dune=smoothstep(.20,.76,wrack);
+	float sand_layer=(1.-dune)*lee;
+	vec3 grit=beach*vec3(.86,.90,.95);
+	float sand_ripples=.96+.04*sin(ground.x*16.9+ground.z*29.+2.2*sin(ground.x*4.3));
+	ALBEDO=mix(mix(mix(beach,stone,gravel*.65),canopy,smoothstep(.09,.68,wrack)),
+		mix(grit*sand_ripples,canopy,.2*dune),sand_layer);
 	ALBEDO*=mix(vec3(1.),vec3(.62,.76,.79),wet);
 	NORMAL_MAP=texture(sand_normal,shore*.65).rgb;
 	NORMAL_MAP_DEPTH=.45;

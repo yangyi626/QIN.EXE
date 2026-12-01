@@ -1,8 +1,8 @@
 extends SceneTree
 ## Rebuild the harbour seabed chart from Godot's imported reef and actual terrain triangles.
 const ORIGIN := Vector2(-13,-13)
-const EXTENT := Vector2(36,28)
-const SIZE := Vector2i(1152,896)
+const EXTENT := Vector2(46,28)
+const SIZE := Vector2i(1472,896)
 
 const SHORE_LEVELS := [-.23,-.15,-.07]
 const BAND_METRES := 1.28

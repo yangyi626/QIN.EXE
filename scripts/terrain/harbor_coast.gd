@@ -8,6 +8,8 @@ const SEA := -.15
 const OUTER := Vector3(7.82,0,4.57)
 const OUTER_ANGLE := PI*.44
 const INNER := Vector3(14.78,.34,9.50)
+const LANDING_EYE := Vector3(1.80,1.66,2.96)
+const LANDING_AIM := Vector3(.29,.97,-2.08)
 const TABLE := Vector3(-.65,0,.24)
 const TABLE_ANGLE := .33
 const NAMES := ["海岬全景","渔栈泊位","登陆验船"]
@@ -15,6 +17,8 @@ const REEF_EYE := Vector3(11.8,.48,.65)
 const REEF_AIM := Vector3(7.82,.54,4.45)
 const SWELL_A := Vector4(.86,1.22,1.31,.024)
 const SWELL_B := Vector4(1.64,-.52,.94,.014)
+const DOCK_CLEATS := [Vector3(2.27,.051,-.885),Vector3(.74,.042,-.875)]
+const HULL_CLEATS := [Vector3(-.315,.59,.96),Vector3(-.34,.57,-.91)]
 var view_index:=0
 var at_reef:=false
 var tide_clock:=0.0
@@ -30,6 +34,7 @@ var channel_marks: Dictionary={}
 var navigator: HarborNavigator
 var wharf: Node3D
 var moored: Array[MeshInstance3D]=[]
+var mooring_lines: Array[MeshInstance3D]=[]
 
 static func datum(t: float) -> float:
 	return SEA+.036*sin(.27*t)
@@ -79,9 +84,7 @@ func build(board: TerrainBoard) -> void:
 	pilings.shader=preload("res://shaders/harbor_piles.gdshader")
 	pilings.set_shader_parameter("wood",preload("res://assets/models/environment/yumen_trestle_elm.jpg"))
 	pilings.set_shader_parameter("patina",preload("res://assets/models/environment/riverbank.jpg"))
-	for surface in pier.mesh.get_surface_count():
-		if pier.mesh.surface_get_material(surface).resource_name in ["Wet pilings","Pier timber","Salted boards"]:
-			pier.set_surface_override_material(surface,pilings)
+	age_timber(pier)
 	# The deck turns seaward towards the berth, leaving the incoming flank clear.
 	for worker: Vector3 in [Vector3(.99,.742,.016),Vector3(-1.55,.742,-.23),Vector3(-2.32,.742,-.25)]:
 		var at:=pier_point(worker)
@@ -94,6 +97,7 @@ func build(board: TerrainBoard) -> void:
 		if board.visible_preparations[id]:mark_channel(id,board.node_position(id))
 	build_landing()
 	populate_shores(board)
+	build_lee_settlement(board)
 	water_surface=board.water_material
 	for mat:ShaderMaterial in [water_surface,slate,pilings]:
 		mat.set_shader_parameter("swell_a",SWELL_A)
@@ -143,8 +147,8 @@ func build_landing() -> void:
 	wharf.position=INNER
 	wharf.rotation.y=-PI*.5
 	add_child(wharf)
-	model("harbor_inner_landing",Vector3.ZERO,0,1,wharf)
-	model("harbor_chart_table",TABLE,TABLE_ANGLE,1,wharf)
+	age_timber(model("harbor_inner_landing",Vector3.ZERO,0,1,wharf))
+	age_timber(model("harbor_chart_table",TABLE,TABLE_ANGLE,1,wharf))
 	navigator=HarborNavigator.new()
 	navigator.position=HarborNavigator.STATION
 	navigator.rotation.y=.33
@@ -152,6 +156,41 @@ func build_landing() -> void:
 	for berth: Vector4 in [Vector4(2.00,-2.22,.64,.99),Vector4(1.43,-6.70,-.61,.99),Vector4(-.30,-9.26,-.92,1.06)]:
 		var hull:=model("harbor_moored_junk",Vector3(berth.x,SEA-INNER.y,berth.y),berth.z,berth.w,wharf)
 		moored.append(hull)
+	for i in DOCK_CLEATS.size():
+		model("harbor_mooring_cleat",DOCK_CLEATS[i],.36,1.0,wharf)
+		model("harbor_mooring_cleat",HULL_CLEATS[i],-.19,.78,moored[0])
+		mooring_lines.append(model("harbor_mooring_line",Vector3.ZERO,0,1,wharf))
+
+func age_timber(timber: MeshInstance3D) -> void:
+	for surface in timber.mesh.get_surface_count():
+		if timber.mesh.surface_get_material(surface).resource_name in ["Wet pilings","Pier timber","Salted boards","Hardened planking"]:
+			timber.set_surface_override_material(surface,pilings)
+
+func build_lee_settlement(board: TerrainBoard) -> void:
+	var settlement:=Node3D.new()
+	settlement.name="LeeShoreSettlement"
+	add_child(settlement)
+	for placement: Array in [["harbor_lee_hut",Vector4(17.83,5.79,.76,-.29)],
+			["harbor_lee_workshop",Vector4(20.22,5.56,.86,-.45)],
+			["harbor_lee_hut",Vector4(22.99,5.42,.85,-.26)],["harbor_lee_hut",Vector4(25.57,5.09,.76,-.18)]]:
+		var shelter: Vector4=placement[1]
+		var base:=Vector3(shelter.x,board.height_at(shelter.x,shelter.y),shelter.y)
+		model(placement[0],base,shelter.w,shelter.z,settlement)
+	for point: Vector4 in [Vector4(17.86,4.81,1.1,.36),Vector4(19.34,4.49,.88,-.78),
+			Vector4(20.69,4.19,1.18,1.17),Vector4(22.35,4.58,.94,.85),
+			Vector4(23.96,4.56,1.15,2.09),Vector4(25.24,4.28,.88,-1.75),Vector4(26.56,4.04,1.09,.34)]:
+		var base:=Vector3(point.x,board.height_at(point.x,point.y),point.y)
+		model("harbor_coconut" if point.z>.95 else "monsoon_canopy",base,point.w,point.z,settlement)
+	var random:=RandomNumberGenerator.new()
+	random.seed=28671
+	for i in 12:
+		var x:=17.75+.712*i
+		var z:=ExpeditionLandscape.lee_waterline(x)+random.randf_range(-.34,.48)
+		model("harbor_lee_rocks",Vector3(x,board.height_at(x,z)-.016,z),random.randf()*TAU,
+			random.randf_range(.57,1.16),settlement)
+	var canoe:=Vector3(21.32,0,6.49)
+	canoe.y=board.height_at(canoe.x,canoe.z)-.014
+	model("harbor_lee_canoe",canoe,1.76,1.02,settlement)
 
 func populate_shores(board: TerrainBoard) -> void:
 	var random:=RandomNumberGenerator.new()
@@ -175,8 +214,7 @@ func populate_shores(board: TerrainBoard) -> void:
 	# Cargo stations are set inland from each berth. The landing to starboard stays clear for the pilot.
 	for p:Vector4 in [Vector4(9.3,6.85,.42,1.48),Vector4(-9.5,5.12,.65,.7),Vector4(-10.49,5.37,.62,.63),Vector4(.62,-6.39,.53,-2.91),
 			Vector4(4.13,7.38,.60,.23),Vector4(11.32,8.55,.62,.21),Vector4(12.61,7.20,.60,.44),
-			Vector4(13.56,7.78,.53,.25),Vector4(11.79,10.27,.76,.70),Vector4(15.6,5.35,.74,.87),Vector4(17.3,6.52,.79,.96),
-			Vector4(19.1,5.65,.88,1.28),Vector4(21.5,5.72,.63,.74),Vector4(23.8,6.31,.67,.79)]:
+			Vector4(13.56,7.78,.53,.25)]:
 		var h:=board.height_at(p.x,p.y)
 		if h<-.03:continue
 		board.instance("harbor_shore_house",Vector3(p.x,0,p.y),p.z,p.w)
@@ -200,6 +238,13 @@ func step_tide(t: float) -> void:
 		var hull:=moored[i]
 		hull.position.y=surface_y(wharf_point(hull.position),t)-INNER.y
 		hull.rotation.z=.009*sin(t*.89+i*.65)
+	for i in mooring_lines.size():
+		var start: Vector3=DOCK_CLEATS[i]+Vector3.UP*.117
+		var finish: Vector3=moored[0].transform*(HULL_CLEATS[i]+Vector3.UP*.091)
+		var span:=finish-start
+		var right:=Vector3.UP.cross(span).normalized()
+		var upright:=span.normalized().cross(right)
+		mooring_lines[i].transform=Transform3D(Basis(right,upright,span),start)
 
 func next_view(board: TerrainBoard) -> void:
 	at_reef=false
@@ -218,4 +263,4 @@ func frame_view(board: TerrainBoard) -> void:
 	match view_index:
 		0:board.set_scenic_camera(EYE,AIM)
 		1:board.set_scenic_camera(pier_point(Vector3(6.80,2.12,.92)),pier_point(Vector3(2.11,.68,.11)))
-		2:board.set_scenic_camera(wharf_point(Vector3(.06,1.48,2.51)),wharf_point(Vector3(.04,1.04,-1.46)))
+		2:board.set_scenic_camera(wharf_point(LANDING_EYE),wharf_point(LANDING_AIM))

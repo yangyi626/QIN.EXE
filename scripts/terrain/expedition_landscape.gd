@@ -56,6 +56,18 @@ static func river_width(region: String,z: float) -> float:
 static func hill(x: float,z: float,cx: float,cz: float,rx: float,rz: float) -> float:
 	return exp(-pow((x-cx)/rx,2)-pow((z-cz)/rz,2))
 
+static func lee_waterline(x: float) -> float:
+	return 7.34+.24*exp(-pow((x-18.55)/1.68,2))-.31*smoothstep(21.1,23.15,x)+.12*sin(.57*(x-16.5))
+
+static func lee_beach(x: float,z: float,land: float,noise: float) -> float:
+	var reach:=smoothstep(16.05,18.11,x)*(1.0-smoothstep(26.60,29.48,x))
+	var frontage:=smoothstep(3.74,5.16,z)*(1.0-smoothstep(8.26,9.14,z))
+	var inland:=lee_waterline(x)-z
+	var shelf:=clampf(-.15+.333*inland,-1.58,.57)
+	shelf-=.62*smoothstep(.53,1.47,-inland)
+	shelf+=.024*sin(2.7*x+4.1*z)+.039*noise
+	return lerpf(land,shelf,reach*frontage)
+
 static func height(region: String,x: float,z: float,noise: float) -> float:
 	var n:=noise*.13+.055*sin(x*.76+z*.42)
 	if region=="americas":
@@ -67,7 +79,7 @@ static func height(region: String,x: float,z: float,noise: float) -> float:
 			var crest:=.92+.38*sin(i*1.6)+.28*sin(x*.48+z*.62)
 			var h:=lerpf(crest,-1.65,smoothstep(.24,1.24,radius))
 			land=maxf(land,h+noise*.18*(1-smoothstep(.72,1.20,radius)))
-		return land
+		return lee_beach(x,z,land,noise)
 	if region=="markets":
 		var shelf:=.28+.008*noise
 		var coast:=5.18+.075*x+.18*sin(x*.6)+1.85*smoothstep(1.3,5.7,x)
