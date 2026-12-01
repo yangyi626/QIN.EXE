@@ -16,11 +16,11 @@ APERTURES = {
 }
 # Scanline, front half-width, facial center, side of the face, back of the skull.
 PROFILE = np.array([
-    [9,12,978,978,1019],[18,60,907,907,1088],[33,96,875,875,1119],
-    [54,116,852,852,1139],[76,130,833,833,1146],[104,139,819,819,1151],
-    [136,143,805,805,1155],[159,144,798,798,1160],[175,142,798,802,1161],
-    [191,140,806,812,1163],[211,140,798,818,1163],[237,136,780,822,1164],
-    [263,132,768,825,1161],[279,129,771,827,1156],[286,128,796,828,1155],
+    [9,12,978,978,1015],[18,60,907,907,1033],[33,96,875,875,1070],
+    [54,116,852,852,1098],[76,130,833,833,1116],[104,139,819,819,1141],
+    [136,143,805,805,1150],[159,144,798,798,1156],[175,142,798,802,1158],
+    [191,140,806,812,1158],[211,140,798,818,1157],[237,136,780,822,1154],
+    [263,132,768,825,1151],[279,129,771,827,1153],[286,128,796,828,1154],
     [303,126,788,822,1150],[315,121,797,817,1132],[327,118,803,817,1108],
     [344,110,813,817,1064],[363,101,803,810,1021],[381,87,799,805,962],
     [397,63,809,813,927],[410,29,829,830,903],[414,8,848,848,881],
@@ -30,8 +30,7 @@ def jaw_row(a):
     return np.interp(np.abs(a),[0,.23,.55,.89,1.21,1.55,1.91,2.30,np.pi],
                      [414,414,402,385,367,347,331,334,346])
 
-def spline(values,y):
-    rows=PROFILE[:,0]
+def spline(values,y,rows=PROFILE[:,0]):
     k=np.clip(np.searchsorted(rows,y)-1,0,len(rows)-2)
     step=rows[k+1]-rows[k]
     t=np.clip((y-rows[k])/step,0,1)
@@ -129,57 +128,132 @@ def skin_texture(study):
     image("shahe_registered_face.jpg",c*(1-gray_matte[...,None])+below_beard*gray_matte[...,None])
 
 def hairline(a):
-    edge=np.interp(np.abs(a),[0,.40,.74,1.07,1.42,1.64,1.81,2.12,2.52,np.pi],
-                   [60,62,72,101,132,149,163,301,335,344])
-    return edge+3.3*np.cos(11*a)+2*np.sin(17*a)
+    angle=np.abs(np.arctan2(np.sin(a),np.cos(a)))
+    edge=np.interp(angle,[0,.38,.72,1.04,1.37,1.57,1.77,2.03,2.48,np.pi],
+                   [61,63,73,99,129,148,170,281,329,341])
+    return edge+3*np.cos(11*a)+1.8*np.sin(17*a)+.9*np.sin(31*a+.78)
 
-def strand_flow(a,t):
-    return 18*a+5*t+2.4*np.sin(2*a+7*t)+.55*np.sin(7*a-8*t)
+def scalp(a,row):
+    skull=points(a,row)
+    outward=normalized((skull-[0,.126,-.023])/[.092**2,.135**2,.110**2])
+    height=soften((hairline(a)-row)/22)
+    crown=.002+.006*np.exp(-((skull[...,2]+.029)/.055)**2)*soften((89-row)/78)
+    volume=(.0011+crown*height)*height-.00046
+    return skull+outward*volume[...,None],outward
+
+def hair_ribbon(mesh, spine, outward, fraction, width, lift, shade=1.):
+    # Each lock has a broad crown and very thin edges that settle into the hair beneath it.
+    crosswise=np.linspace(-1,1,11)
+    tangent=normalized(np.gradient(spine,axis=0))
+    across=normalized(np.cross(tangent,outward))
+    t,u=np.meshgrid(fraction,crosswise,indexing="ij")
+    shoulder=np.maximum(0,np.cos(np.pi*u/2))**1.50
+    tapered=(.34+.66*np.sin(np.pi*t)**.57)
+    radius=width*tapered*(1+.10*np.sin(4.8*t))
+    ridge=lift*tapered*(shoulder-.26*u*u)-.00055
+    ridge+=.00019*np.sin(8.8*u+.8*np.sin(14*t))*shoulder
+    p=spine[:,None,:]+across[:,None,:]*(radius*u)[...,None]+outward[:,None,:]*ridge[...,None]
+    coloring=shade*(.91+.09*shoulder)
+    uv=np.stack([(u+1)*.5,t],-1)
+    mesh.grid("Sculpted hair locks",p,uv,tint=np.repeat(coloring[...,None],3,axis=-1).reshape(-1,3))
+
+def hair_textures(study):
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,960),np.linspace(0,1,520))
+    edge=hairline(a)
+    row=edge+(9-edge)*t
+    x,z=sections(a,row)
+    f=sample(study,336+.93*x,np.maximum(row-15,24))
+    p=sample(study,np.clip(z,884,1134),np.maximum(row-14,32))
+    sideways=soften((np.abs(a)-.56)/.85)
+    painted=f*(1-sideways[...,None])+p*sideways[...,None]
+    shade=np.clip(painted.mean(axis=-1),14,44)
+    fibers=2*np.sin(135*a+2*np.sin(7*t))+1.6*np.cos(211*a-7*t)
+    value=.38*(shade-29)+fibers
+    image("shahe_swept_hair.jpg",np.array([29,24,21])+value[...,None])
+
+    u,v=np.meshgrid(np.linspace(0,1,384),np.linspace(0,1,512))
+    direction=u+.018*np.sin(13*v)+.007*np.sin(37*v+9*u)
+    threads=2.8*np.sin(116*direction)+2.3*np.sin(293*direction+2*v)+1.2*np.cos(554*direction-9*v)
+    staggered=2.1*np.sin(17*u+8*v)+1.6*np.cos(20*v-7*u)
+    gloss=(2.2+1.3*np.cos(26*u))*np.exp(-((v-.37-.08*np.cos(13*u))/.20)**2)
+    image("shahe_hair_fibers.jpg",np.array([37,32,29])+(threads+staggered+gloss)[...,None])
 
 def swept_hair(mesh, study):
-    # The waves run from the broken hairline to the crown and gather behind the ear.
-    # Apply the same flow to the shell and to the finer fibers in its texture.
-    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,241),np.linspace(0,1,83))
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,169),np.linspace(0,1,67))
     edge=hairline(a)
-    y=edge+(9-edge)*t
-    skull=points(a,y)
-    outward=normalized(skull-[0,.116,-.020])
-    flow=strand_flow(a,t)
-    wave=(.5+.5*np.sin(flow))**2
-    raised=(.0041+.0048*wave+.0010*np.cos(3*flow))*soften(t/.13)
-    raised*=.25+.75*soften((1-t)/.18)
-    shell=skull+outward*(raised-.00065)[...,None]
-    crown=.003+.009*np.exp(-((shell[:,:,2]+.030)/.063)**2)
-    shell[:,:,1]+=crown*soften(t/.47)
+    cap,_=scalp(a,edge+(9-edge)*t)
     uv=np.stack([a/TAU+.5,t],-1)
-    mesh.grid("Swept hair",shell,uv)
-    mesh.face("Swept hair",shell[-1,:-1],[0,1,0],uv=uv[-1,:-1])
-    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,1232),np.linspace(0,1,650))
-    edge=hairline(a)
-    y=edge+(9-edge)*t
-    x,z=sections(a,y)
-    front=sample(study,336+.95*x,np.maximum(y-11,23))
-    profile=sample(study,np.clip(z,907,1126),np.maximum(y-18,32))
-    tone=soften((np.abs(a)-.52)/.78)[...,None]
-    painted=front*(1-tone)+profile*tone
-    # The source has a gray background and skin at the hairline. Limit those
-    # samples to the palette of the painted locks before blending in smaller strands.
-    painted=np.clip(painted.mean(axis=-1),12,54)
-    flow=strand_flow(a,t)
-    fiber=3.5*np.cos(flow)+3.2*np.sin(6*flow+.73*np.cos(10*a))+1.7*np.sin(12*flow)
-    glint=4.2*np.exp(-((t-.40-.10*np.cos(4*a))/.13)**2)*(.5+.5*np.cos(flow))
-    value=(painted-27)*.64+fiber+glint
-    image("shahe_swept_hair.jpg",np.array([32,27,25])+value[...,None])
+    mesh.grid("Swept hair",cap,uv)
+    mesh.face("Swept hair",cap[-1,:-1],[0,1,0],uv=uv[-1,:-1])
+
+    rng=np.random.default_rng(27)
+    t=np.linspace(0,1,63)
+    stages=np.array([0,.20,.42,.68,1.])
+    # Both banks of the part sweep toward the nape, rising above the ear before falling.
+    for sign in (-1,1):
+        for group in np.linspace(0,1,16):
+            start=.017+1.87*group**.95
+            finish=3.02-.30*group
+            curl=.053*np.sin(t*(9.3+group*2.8)+group*2.2+sign*.28)*np.sin(np.pi*t)
+            a=sign*(start+(finish-start)*t+curl)
+            root=hairline(a[0])-1.8
+            y=np.array([root,30+112*group**1.40,25+155*group**1.55,
+                         122+130*group**1.20,280+26*group])
+            row=spline(y,t,stages)
+            row+=rng.uniform(4.2,8.7)*np.sin(14*t+sign*.42+group*5)*np.sin(np.pi*t)
+            row-=6*np.logaddexp(0,(row-hairline(a)+2.7)/6)
+            spine,normal=scalp(a,row)
+            width=rng.uniform(.0065,.0092)+.003*(1-group)
+            lift=rng.uniform(.00195,.00365)
+            hair_ribbon(mesh,spine,normal,t,width,lift,rng.uniform(.70,1.02))
+    rear_hair(mesh,rng,t)
+    hairline_wisps(mesh,rng)
+    hair_textures(study)
+
+def rear_hair(mesh,rng,t):
+    # The central locks run from the crown between the two swept sides down to the knot.
+    spread=.31+.62*np.sin(np.pi*t)**.8+.93*(1-t)**2
+    for lane in np.linspace(-1,1,17):
+        weave=.044*np.sin(13*t+lane*3)*np.sin(np.pi*t)
+        a=np.pi+spread*lane+weave
+        start=15+27*abs(lane)**1.45+rng.uniform(-4,4)
+        end=310+8*abs(lane)
+        row=(1-t)*start+t*end+6*np.sin(8*t+lane*4)*np.sin(np.pi*t)
+        spine,normal=scalp(a,row)
+        hair_ribbon(mesh,spine,normal,t,rng.uniform(.0059,.0085),rng.uniform(.0021,.0036),
+                    rng.uniform(.76,.98))
+
+def hairline_wisps(mesh,rng):
+    t=np.linspace(0,1,10)
+    # Small irregular strands break the hairline in front and turn down at the temples.
+    for root in rng.uniform(-1.90,1.90,177):
+        bend=rng.uniform(-.145,.145)
+        a=root+bend*t+.025*np.sin(np.pi*t)
+        fall=rng.uniform(1.8,10.8)*(1+.35*abs(root))
+        row=hairline(a)-rng.uniform(2,8)+fall*t
+        spine,outward=scalp(a,row)
+        flyaway=rng.uniform(.00032,.0017)*np.sin(np.pi*t)**1.3
+        p=spine+outward*flyaway[:,None]
+        radius=np.interp(t,[0,.20,.72,1.],[.00022,.00028,.00015,.000026])
+        mesh.tube("Hairline strands",p,radius,4)
+
+def knot_points(a,t):
+    lobes=.0022*np.cos(7*a+.6*np.cos(np.pi*t))*np.sin(np.pi*t)
+    return np.stack([(.033+lobes)*np.sin(np.pi*t)*np.sin(a),
+                     .044+(.025+lobes)*np.cos(np.pi*t),
+                     -.098+(.026+lobes)*np.sin(np.pi*t)*np.cos(a)+.004*np.cos(np.pi*t)],-1)
 
 def hair_knot(mesh):
-    # A wide, tied low knot with fine concentric strands, broken by the twist.
-    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,91),np.linspace(.012,np.pi-.012,35))
-    turn=a+.34*np.sin(2*t)
-    waves=.0020*np.sin(9*turn+4*t)+.00065*np.cos(24*turn-3*t)
-    p=np.stack(((.043+waves)*np.sin(t)*np.sin(a),
-                .078+(.032+waves)*np.cos(t),
-                -.107+(.029+waves)*np.sin(t)*np.cos(a)+.009*np.cos(t)),-1)
-    mesh.grid("Swept hair",p,np.stack([a/TAU+.5,t/np.pi],-1),reverse=True)
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,91),np.linspace(0,1,41))
+    uv=np.stack([a/TAU+.5,t],-1)
+    mesh.grid("Swept hair",knot_points(a,t),uv,reverse=True)
+    fraction=np.linspace(0,1,43)
+    for root in np.linspace(-np.pi,np.pi,13,endpoint=False):
+        a=root+.78*fraction+.27*np.sin(TAU*fraction)
+        t=.085+.83*fraction
+        spine=knot_points(a,t)
+        outward=normalized((spine-[0,.044,-.098])/[.033**2,.025**2,.026**2])
+        hair_ribbon(mesh,spine,outward,fraction,.0061,.00235,.84)
 
 def neck_points(a,t):
     c=np.cos(a)
@@ -247,12 +321,18 @@ def beard(mesh):
     accepted=(value<66)&~mouth&(y<jaw_row(a)-1.5)
     for angle,row in zip(a[accepted],y[accepted]):
         base=points(angle,row)
-        normal=normalized(np.cross(points(angle+.008,row)-base,points(angle,row-.8)-base))
-        length=rng.uniform(.0020,.0052)*(1+.18*abs(np.sin(angle)))
-        sideways=rng.uniform(-.16,.16)*length
-        shape=np.array([base,base+normal*length*.42+[sideways,-length*.30,0],
-                        base+normal*length*.73+[sideways*2,-length*.85,0]])
-        mesh.tube("Beard",shape,[.00028,.00021,.000081],4)
+        across=normalized(points(angle+.008,row)-base)
+        downward=normalized(points(angle,row+.8)-base)
+        normal=normalized(np.cross(downward,across))
+        # Cheek hairs follow the jaw toward its sides. Longer chin hairs curl away at their tips.
+        lean=np.sign(angle)*(.28+.32*abs(np.sin(angle)))+rng.uniform(-.20,.20)
+        sweep=normalized(downward+lean*across)
+        length=rng.uniform(.0018,.0041)*(1+.30*soften((row-349)/47))
+        root=base-normal*.00004
+        shape=np.array([root,root+length*(.26*normal+.35*sweep),
+                        root+length*(.46*normal+.92*sweep)])
+        thickness=rng.uniform(.00016,.00028)
+        mesh.tube("Beard",shape,thickness*np.array([1,.69,.22]),4)
 
 MOUTH_HALF_WIDTH = 49.
 
@@ -313,7 +393,9 @@ def build():
         "Face":([1,1,1],"materials/shahe_registered_face.jpg",.86,None),
         EYES:EYE_MATERIAL,
         "Neck":([1,1,1],"materials/shahe_throat.jpg",.92,None),
-        "Swept hair":([1,1,1],"materials/shahe_swept_hair.jpg",.67,None),
+        "Swept hair":([1,1,1],"materials/shahe_swept_hair.jpg",.79,None),
+        "Sculpted hair locks":([1,1,1],"materials/shahe_hair_fibers.jpg",.64,None),
+        "Hairline strands":([.026,.018,.014],None,.65,None),
         "Beard":([.034,.019,.014],None,.85,None),
     })
     build_lids(study,336,.97,patch,APERTURES,MODELS,"shahe","shahe",sample,image)
