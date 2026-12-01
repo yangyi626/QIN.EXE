@@ -7,6 +7,64 @@ const AIM := EYE + Vector3(7.5,.6496,0)
 const FOV := 40.0
 const GATE_DEPTH := 13.0
 const GATE_CENTER := 3.08
+# In local metres. The pose exporter uses these same stride length and sample count.
+const STRIDE := .69
+const GAIT_SAMPLES := 12
+const STEP_PERIOD := 1.12
+
+var camels: Array[MeshInstance3D] = []
+var camel_origins: Array[Vector3] = []
+var camel_steps := PackedFloat32Array()
+var camel_arrival := -1.0
+var last_frame_time := -1.0
+var last_reduced_motion := false
+var skipped_walk := false
+
+func arrive(board: TerrainBoard, across: float, depth: float, scale_value: float, heading: float, steps: float) -> void:
+	var animal := MeshInstance3D.new()
+	animal.name = "PackCamel%d" % (camels.size()+1)
+	animal.mesh = FieldAssets.mesh("caravan_camel_pace")
+	var at := location(across,depth)
+	at.y = board.height_at(at.x,at.z)
+	animal.transform = Transform3D(Basis(Vector3.UP,heading-PI*.5).scaled(Vector3.ONE*scale_value),at)
+	board.add_child(animal)
+	camels.append(animal)
+	camel_origins.append(at)
+	camel_steps.append(steps)
+
+func begin_visit(clock: float) -> void:
+	if camel_arrival<0.0:
+		camel_arrival=clock
+
+func animate(board: TerrainBoard, clock: float) -> void:
+	if clock==last_frame_time and board.reduced_motion==last_reduced_motion:
+		return
+	last_frame_time=clock
+	last_reduced_motion=board.reduced_motion
+	skipped_walk=skipped_walk or board.reduced_motion
+	for i in camels.size():
+		var animal := camels[i]
+		var elapsed := maxf(0.0,clock-camel_arrival-.32-i*.52)
+		var walking := clampf(elapsed/STEP_PERIOD,0,camel_steps[i])
+		if camel_arrival<0.0:
+			walking=0.0
+		if skipped_walk:
+			walking=camel_steps[i]
+		var at := camel_origins[i]-animal.basis.z*(walking*STRIDE)
+		at.y=board.height_at(at.x,at.z)
+		animal.position=at
+		if animal.get_blend_shape_count()<=GAIT_SAMPLES:
+			continue
+		var activity := smoothstep(0,.22,walking)*(1.0-smoothstep(camel_steps[i]-.25,camel_steps[i],walking))
+		var frame := fposmod(walking+i*.33,1.0)*GAIT_SAMPLES
+		var sample := floori(frame)
+		var weight := frame-sample
+		for j in GAIT_SAMPLES:
+			var blend := float(j==sample)*(1.0-weight)+float(j==(sample+1)%GAIT_SAMPLES)*weight
+			animal.set_blend_shape_value(j,activity*blend)
+		var rest := .52+.43*sin(clock*1.34+i*1.9)
+		animal.set_blend_shape_value(GAIT_SAMPLES,0.0 if board.reduced_motion else (1.0-activity)*rest)
+
 
 static func location(across: float, depth: float) -> Vector3:
 	return ORIGIN+Vector3(depth,0,across)
@@ -34,16 +92,15 @@ static func build(board: TerrainBoard) -> void:
 		furnish(board,"souk_dyer",stall.x,stall.y,stall.z,stall.w)
 	for stall: Vector4 in [Vector4(-1.60,7.63,.77,1.76),Vector4(.64,12.52,.64,-.06),Vector4(5.84,8.65,.69,-1.53)]:
 		furnish(board,"souk_potter",stall.x,stall.y,stall.z,stall.w)
-	for tree: Vector4 in [Vector4(-1.39,7.57,.77,.2),Vector4(2.87,7.00,.94,-2.27),
+	for tree: Vector4 in [Vector4(-1.39,7.57,.77,.2),Vector4(2.90,6.22,1.09,-2.27),
 			Vector4(-3.27,11.27,.88,1.73),Vector4(-.18,15.79,.77,.4),Vector4(.77,17.15,.68,2.3),
 			Vector4(5.35,14.25,.83,1.42),Vector4(6.60,11.40,1.01,2.51),Vector4(-4.07,15.71,.91,-1.19)]:
 		furnish(board,"date_palm",tree.x,tree.y,tree.z,tree.w)
-	furnish(board,"caravan_camel",1.26,7.87,.445,-1.40)
-	furnish(board,"caravan_camel",1.90,8.13,.50,-1.46)
-	for person: Vector3 in [Vector3(.93,7.31,-1.6),Vector3(2.15,11.60,1.5),Vector3(-.91,6.1,-1),
-			Vector3(-1.76,7.02,-1.7),Vector3(-.46,12.23,.4),Vector3(.92,12.10,1.6),
-			Vector3(4.55,11.66,-1.5),Vector3(3.71,14.59,2.1),Vector3(2.38,15.53,-1.7)]:
-		merchant(board,person)
+	board.market = Caravanserai.new()
+	board.market.arrive(board,.68,7.60,.455,-1.30,3.5)
+	board.market.arrive(board,2.70,8.12,.50,2.95,1.90)
+	# Each pair faces a seller or the display. Leave the through route open.
+	populate_street(board)
 	quay(board)
 	guild_quay(board)
 
@@ -58,16 +115,22 @@ static func align_formation(root: Node3D) -> void:
 	var heading:=-PI*.5 if -sin(root.rotation.y)>=0.0 else PI*.5
 	root.rotation.y=lerp_angle(root.rotation.y,heading,mix_amount)
 
-static func merchant(board: TerrainBoard,site: Vector3) -> void:
-	var at:=location(site.x,site.y)
-	at.y=board.height_at(at.x,at.z)
-	var size:=.31+.014*cos(site.y)
-	var frame:=Basis(Vector3.UP,site.z-PI*.5).scaled(Vector3.ONE*size)
-	var body: String="porter" if site.y>12.2 else "worker"
-	board.static_models.get_or_add(body,[]).append(Transform3D(frame,at))
-	for side in [-1,1]:
-		var leg:=at+frame*Vector3(side*.097,.82,0)
-		board.static_models.get_or_add("soldier_leg",[]).append(Transform3D(frame,leg))
+static func populate_street(board: TerrainBoard) -> void:
+	var groups := {
+		"souk_trader":[Vector4(-2.32,5.50,.44,1.29),Vector4(-1.93,7.75,.41,1.96),
+			Vector4(-1.30,9.33,.42,1.68),Vector4(.32,12.64,.41,1.1),Vector4(5.38,10.55,.42,-1.63)],
+		"souk_customer":[Vector4(-1.19,5.90,.42,-1.88),Vector4(-.96,6.54,.41,2.16),
+			Vector4(-.97,8.04,.43,-1.52),Vector4(-.58,10.83,.41,-1.8),
+			Vector4(-.22,12.18,.46,3.04),Vector4(3.92,10.41,.43,1.66),
+			Vector4(4.27,11.44,.42,2.27),Vector4(5.76,13.92,.42,-2.35)],
+		"souk_assistant":[Vector4(-2.08,6.40,.38,.45),Vector4(-1.65,8.51,.42,-.20),
+			Vector4(-1.01,11.40,.39,1.74),Vector4(1.18,11.83,.41,-1.52),
+			Vector4(4.39,9.96,.41,-.32),Vector4(4.89,12.18,.41,-2.05)],
+		"guild_wharf_carrier":[Vector4(4.59,13.63,.42,.24),Vector4(-.13,14.65,.43,2.75)]
+	}
+	for asset in groups:
+		for person: Vector4 in groups[asset]:
+			furnish(board,asset,person.x,person.y,person.z,person.w)
 
 static func quay(board: TerrainBoard) -> void:
 	# One long unloading platform with beams and mooring piles out in the water.

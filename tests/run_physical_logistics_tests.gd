@@ -400,6 +400,21 @@ func run() -> void:
      if not office_solid.intersect_segment(office_inverse*(start_point+margin),office_inverse*(end_point+margin)).is_empty():passable=false
    check(passable and region.guild_lifters.mesh==FieldAssets.mesh("guild_quay_lifters"),"the waterfront office shares the investigation crew and leaves every loaded-cart route open")
    region.set_scenic_view(true)
+   var camels:=region.market.camels
+   var origin:=camels[0].position
+   region.market.animate(region,region.time+1.07)
+   var mid_stride:=camels[0].position
+   check(camels.size()==2 and camels[0].get_blend_shape_count()==13 and mid_stride.distance_to(origin)>.06,
+    "the market shows its two pace models advancing through the square")
+   region.market.animate(region,region.time+1.07)
+   check(camels[0].position.is_equal_approx(mid_stride),"a frozen animation clock keeps the camel planted")
+   region.reduced_motion=true
+   region.market.animate(region,region.time+1.07)
+   var settled:=camels[0].position
+   region.reduced_motion=false
+   region.market.animate(region,region.time+1.11)
+   check(settled.distance_to(mid_stride)>.1 and camels[0].position.is_equal_approx(settled),
+    "reduced motion goes to the resting position and turning it off does not rewind the walk")
    var square_eye:=region.camera.position
    Caravanserai.toggle_quay_view(region)
    check(region.at_guild_quay and region.camera.position.distance_to(square_eye)>2,"the regional scenic control reaches the guild on the water")

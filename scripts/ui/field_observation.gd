@@ -35,8 +35,8 @@ func next_view() -> void:
 			if view_index == 2 or terrain.at_guild_quay:
 				Caravanserai.toggle_quay_view(terrain)
 			elif view_index == 1:
-				var eye := Caravanserai.location(1.18,5.37)+Vector3.UP*.66
-				var aim := Caravanserai.location(1.58,8.05)+Vector3.UP*.49
+				var eye := Caravanserai.location(1.56,4.96)+Vector3.UP*.66
+				var aim := Caravanserai.location(1.92,7.99)+Vector3.UP*.49
 				terrain.set_scenic_camera(eye,aim)
 		"europe":
 			terrain.europe_valley.next_view(terrain)

@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "assets/models"
 SCALE = 480.0
 TAU = 2*np.pi
+STRIDE = .69
+SAMPLES = 12
+STANCE = 2/3
 MATS = {
     "Coat and cargo": ([.91,.86,.79], "environment/caravan_camel_study.jpg", .92, None),
     "Saddle wood": ([.53,.38,.26], "surfaces/timber.jpg", .85, None),
@@ -69,13 +72,16 @@ def build():
         (.177,[(404,323,435,62),(498,321,407,53),(583,300,378,44),(658,277,351,32),(703,265,344,35),(740,284,345,28),(843,329,371,19),(896,342,387,26),(938,361,426,28)]),
         (-.179,[(395,813,959,81),(473,799,909,65),(552,783,870,42),(653,758,833,32),(692,754,829,37),(733,758,809,27),(834,744,784,20),(887,731,782,25),(913,732,792,29),(945,725,806,31)]),
         (.17,[(408,892,983,63),(487,878,949,50),(601,861,925,40),(682,846,912,37),(722,856,910,29),(838,882,920,20),(898,889,944,28),(944,900,976,30)])]
+    leg_parts=[]
     for x,rows in legs:
+        first=len(m.parts["Coat and cargo"])
         loft(m,rows,x,True,swatch=(764,708,23,107))
         _,back,front,_=rows[-1]
         toe=front+24
         for digit in (-1,1):
             loft(m,[(926,back+12,front-10,13),(940,back+1,front+4,18),(953,back-2,toe-3,19),
                     (963,back,toe,18),(966,back+5,toe-4,15)],x+digit*.033,True,swatch=(741,933,89,31))
+        leg_parts.append(range(first,len(m.parts["Coat and cargo"])))
     loft(m,[(256,272,307,15),(329,213,248,21),(396,186,215,16),(483,169,199,15),
             (544,150,190,17),(595,136,176,19),(643,135,163,12),(670,139,144,2)],0,True,swatch=(155,545,14,84))
     # Blanket over the spine, constructed across its whole width and down both flanks.
@@ -103,6 +109,44 @@ def build():
     loft(m,[(485,67,91,13),(503,37,101,34),(532,25,106,39),(594,26,103,42),(710,22,109,43),
             (769,19,108,41),(793,27,102,32),(806,51,87,17)])
     export_mesh(MODELS/"caravan_camel.glb",m,MATS)
+    poses={f"Walk_{i:02}": walking_pose(m,leg_parts,i/SAMPLES) for i in range(SAMPLES)}
+    poses["Rest"] = walking_pose(m,leg_parts,None)
+    export_mesh(MODELS/"caravan_camel_pace.glb",m,MATS,poses=poses)
+
+def walking_pose(source,leg_parts,cycle):
+    pose=Geometry()
+    legs={part:leg for leg,parts in enumerate(leg_parts) for part in parts}
+    for material,parts in source.parts.items():
+        for i,(positions,normals,uv,tint,tri) in enumerate(parts):
+            x,y,z=positions.T
+            changed=positions.copy()
+            nose=np.clip((-z-.65)/.73,0,1)**1.65
+            if cycle is None:
+                # The halter and throat move with the head while the four feet stay planted.
+                changed[:,1]-=.10*nose
+                changed[:,2]+=.058*nose
+            else:
+                leg=legs.get(i) if material=="Coat and cargo" else None
+                body=.027*np.cos(2*TAU*cycle)
+                if leg is None:
+                    changed[:,1]+=body+.06*np.sin(TAU*cycle+.65)*nose
+                    changed[:,2]+=.032*np.sin(TAU*cycle)*nose
+                else:
+                    # Near and far side pace in pairs, with the hind pad touching first.
+                    phase=(cycle+[0,.5,1/12,7/12][leg])%1
+                    ground=STRIDE*(phase-STANCE/2)
+                    lift=0.
+                    if phase>=STANCE:
+                        swing=(phase-STANCE)/(1-STANCE)
+                        ground=STRIDE*STANCE*(.5-swing*swing*(3-2*swing))
+                        lift=(.175 if leg<2 else .145)*np.sin(np.pi*swing)
+                    lower=np.clip(1-y/1.13,0,1)
+                    # Full translation at the pad, a gradually bending hock and a quiet shoulder.
+                    reach=lower**.77
+                    changed[:,2]+=reach*ground
+                    changed[:,1]+=lower*lift+np.clip((y-.32)/.72,0,1)*body
+            pose.add(material,changed,tri,uv,tint)
+    return pose
 
 if __name__=="__main__":
     build()

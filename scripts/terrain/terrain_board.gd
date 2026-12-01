@@ -33,6 +33,7 @@ var monsoon_valley: MonsoonValley
 var europe_valley: EuropeValley
 var harbor: HarborCoast
 var steppe_camp: SteppeCamp
+var market: Caravanserai
 var guild_lifters: MeshInstance3D
 var at_guild_quay := false
 var western_pass := false
@@ -166,8 +167,8 @@ func build_lighting(overlook_light: bool) -> void:
 		sky.sun_angle_max=.5
 		env.sky.sky_material=sky
 		env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
-		env.ambient_light_color=Color("#d4d1ca")
-		env.ambient_light_energy=.58
+		env.ambient_light_color=Color("#c9cdd4")
+		env.ambient_light_energy=.468
 		env.fog_density=.0034
 		env.fog_light_color=Color("#c6bfb7")
 	if definition["id"]=="monsoon":
@@ -228,8 +229,8 @@ func build_lighting(overlook_light: bool) -> void:
 		sunlight.light_color=Color("#f8e7ce")
 	if definition["id"]=="markets":
 		sunlight.light_color=Color("#fff0d7")
-		sunlight.light_energy=.74
-		sunlight.rotation_degrees=Vector3(-43,119,0)
+		sunlight.light_energy=.79
+		sunlight.rotation_degrees=Vector3(-35,60,0)
 	if definition["id"]=="monsoon":
 		sunlight.rotation_degrees=Vector3(-43,123,0)
 		sunlight.light_color=Color("#fff4db")
@@ -393,8 +394,8 @@ func create_ground() -> void:
 		detail.set_shader_parameter("stone",preload("res://assets/models/environment/steppe_bedrock.jpg"))
 	if definition["id"]=="markets":
 		detail.shader=preload("res://shaders/caravanserai_ground.gdshader")
-		detail.set_shader_parameter("paving",preload("res://assets/models/environment/souk_pavers.jpg"))
-		detail.set_shader_parameter("paving_normal",preload("res://assets/models/environment/souk_pavers_n.jpg"))
+		detail.set_shader_parameter("paving",preload("res://assets/models/environment/souk_setts.jpg"))
+		detail.set_shader_parameter("paving_normal",preload("res://assets/models/environment/souk_setts_n.jpg"))
 		detail.set_shader_parameter("sand",preload("res://assets/models/environment/gravel.jpg"))
 	if definition["id"]=="monsoon":
 		detail.shader=preload("res://shaders/monsoon_ground.gdshader")
@@ -694,6 +695,7 @@ func set_scenic_view(enabled: bool) -> void:
 				eye=Caravanserai.EYE
 				aim=Caravanserai.AIM
 				at_guild_quay=false
+				market.begin_visit(time)
 			"monsoon":eye=MonsoonValley.EYE;aim=MonsoonValley.AIM
 			"europe":
 				eye=EuropeValley.EYE
@@ -848,6 +850,7 @@ func _process(delta: float) -> void:
 		if is_instance_valid(steppe_camp):steppe_camp.fire_material.set_shader_parameter("fire_time",time)
 		if is_instance_valid(guild_lifters):
 			guild_lifters.set_blend_shape_value(0, smoothstep(-.73, .74, sin(time * .80 - 1.1)))
+	if is_instance_valid(market):market.animate(self,time)
 	if is_instance_valid(water_material):water_material.set_shader_parameter("field_time",time)
 	animate_wind(time)
 	if is_instance_valid(actors):

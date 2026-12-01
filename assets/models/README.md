@@ -12,6 +12,14 @@
 - 草原以雪山、片岩、冻河与毡帐组控制远近层次。雪山和近岸岩体各有独立几何，冰纹、带霜土壤和片岩纹理来自一张分区生成的材质图。原生「观景」可以切换日景与雪夜。[草原设定](../../docs/art/steppe-camp.jpg)
 - 前营粮帐依据剧情原画搭建。实收簿、粮袋、油灯、木架与人物均有体积，三处调查点跟随物件投影。蒙毅沿用项目年长朝臣的面部，另做了扶案姿势、交领长袍、衣带、双手与下颌短须。榆木、粗麻和帐布取自新生成的材质图。[粮帐原画](../expedition/yumen_granary.jpg)
 
+### 商市铺石与动画来源
+
+- 铺石以[商市原画](../../docs/art/caravanserai.jpg)为参照，通过内置图像生成生成[俯视材质设定](../../docs/art/souk-paving-study.jpg)。[铺石制作脚本](../../tools/art/build_souk_setts.py)修整材质边缘、生成可循环法线。[驼队制作脚本](../../tools/art/build_caravan_camel.py)从本项目侧面设定制作驮具与步态。
+
+```text
+Create an original material texture square for the foreground road of this period caravanserai concept. Use the attached concept only as a color, scale and material reference. The output is a perfectly top-down orthographic material scan of exactly one surface, an old bazaar paved with weatherworn irregular, mostly rectangular hand-hewn matte sandstone setts in staggered courses. Each stone approximately 18–32 cm in reality, total tile covers 3 × 3 metres. Shallow narrow sandy joints are visible but not black. Mix cool greige and mild honey limestone with a few subtle umber stones, tiny worn chips and sparse sand polish. Natural grade and quiet micro detail, finely detailed realistic historical game art. The stone pattern should tile in both directions with matching edge courses. Diffuse neutral illumination, albedo-only, no visible cast shadows or highlights, no ambient occlusion, no perspective, no people, palms or objects, no lettering or layout border.
+```
+
 ## 人物美术来源
 
 - 远征武将取形于项目图鉴的霍去病立绘。以该图生成正面中性人脸、黑青铜胸甲、肩甲浮雕和暗纹绢料四块材质，再分别展开到脸、弧形甲片与布面上。[霍去病](../portraits/huoqubing.jpg)
