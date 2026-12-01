@@ -11,15 +11,19 @@ MODELS = Path(__file__).resolve().parents[2] / "assets/models"
 TAU = 2*np.pi
 WOOL, TUNIC, SKIN, NAIL, INSET = "Undyed wool", "Woven tunic", "Skin", "Nail bed", "Cuff shadow"
 PAPER, EDGE, WAX, CORD = "Papyrus", "Cut fibres", "Oxblood wax", "Twisted flax"
+AMBER, PALE_PAPER = "Ochre wax", "Pale papyrus"
+LETTER_TRAVEL = .132
 MATERIALS = {
-    WOOL: ([.74,.70,.62],"environment/roman_toga.jpg",.94,None),
-    TUNIC: ([.28,.25,.19],"environment/grain_robe.jpg",.93,None),
+    WOOL: ([.62,.58,.51],"environment/roman_toga.jpg",.94,None),
+    TUNIC: ([.24,.21,.18],"environment/grain_robe.jpg",.93,None),
     SKIN: ([.94,.86,.82],"environment/roman_hand.jpg",.76,None),
     NAIL: ([.56,.318,.234],None,.64,None),
     INSET: ([.13,.099,.072],"environment/grain_robe.jpg",.93,None),
     PAPER: ([.89,.82,.68],"environment/roman_papyrus.jpg",.87,None),
     EDGE: ([.41,.30,.17],None,.93,None),
     WAX: ([.29,.045,.027],None,.53,None),
+    AMBER: ([.49,.235,.044],None,.56,None),
+    PALE_PAPER: ([.77,.72,.62],"environment/roman_papyrus.jpg",.90,None),
     CORD: ([.34,.23,.12],None,.93,None),
     "Upper eyelid": ([.91,.93,.96],"environment/roman_clerk_skin.jpg",.86,None),
     "Lid margin": ([.081,.047,.035],None,.79,None),
@@ -195,10 +199,10 @@ def human_hand(mesh,push):
 def writing_arm(value):
     # Coordinates are in the desk's horizontal frame. The red roll lies along +X.
     mesh=Geometry()
-    push=value*.085
+    push=value*LETTER_TRAVEL
     shift=np.array([0.,0.,push])
     shoulder=np.array([.204,.361,-.422])
-    elbow=np.array([.047-.020*value,.174+.032*value,-.321+.032*value])
+    elbow=np.array([.047-.020*value,.174+.026*value,-.321+.056*value])
     cuff=np.array([-.008,.126,-.151])+shift
     sleeve(mesh,[shoulder,[.150,.327,-.394],elbow,(elbow+cuff)*.5+[0,-.011,0],cuff],.047)
     human_hand(mesh,push)
@@ -216,7 +220,7 @@ def garment():
         d=np.interp(y,[.14,.54,.73,.92,1.14,1.264],[.144,.171,.145,.124,.124,.080])
         front=.095*np.exp(-((y-.53)/.25)**2)
         fl=.005*np.cos(10*a+u*4)+.004*np.cos(15*a-4*u)
-        collar=.042*max(0,(u-.90)/.1)**2*np.maximum(0,np.cos(a))**2
+        collar=.066*max(0,(u-.85)/.15)**1.13*np.maximum(0,np.cos(a))**2.8
         rows.append(np.stack([(w+fl)*np.sin(a),y-collar,front+(d+fl)*np.cos(a)],-1))
     cloth=np.asarray(rows);uv=np.stack(np.broadcast_arrays(a[None,:]/TAU*3.,t[:,None]*3.),-1)
     mesh.grid(TUNIC,cloth,uv)
@@ -233,7 +237,8 @@ def garment():
         for u,(height,depth,inner,outer) in zip(t,profile):
             shoulder=np.exp(-((u-.55)/.114)**2)
             front=1. if u<.54 else -1.
-            pleat=.009*np.cos(26*v+u*4)+.0045*np.cos(44*v-7*u)
+            fold_phase=19*v+2.8*u+.82*np.sin(5.3*u+sign*.7)
+            pleat=.0105*np.cos(fold_phase)+.0032*np.cos(39*v-5.1*u+sign*.87)
             x=sign*(inner+(outer-inner)*v+pleat*.55)
             y=height-shoulder*(.049*v**1.55)+shoulder*pleat*.65
             z=depth-front*(.072*v**2.2)+pleat*np.cos(np.pi*(u-.175))
@@ -241,7 +246,7 @@ def garment():
         cloth=np.asarray(rows)
         uv=np.stack(np.broadcast_arrays(np.linspace(0,1.7,51)[None,:],t[:,None]*4.),-1)
         mesh.grid(WOOL,cloth,uv,reverse=sign<0)
-        mesh.tube(WOOL,cloth[:,0],.0036,7)
+        mesh.tube(WOOL,cloth[:,0],.0025,7)
         z=np.linspace(.09,.365,14)
         sections(mesh,"Leather",np.stack([np.full_like(z,sign*.103),.061+.008*np.cos(z*11),z],-1),
                  .063*np.sin(np.linspace(.03,3.11,14))**.4,.048*np.sin(np.linspace(.03,3.11,14))**.55,24)
@@ -324,12 +329,13 @@ def papyrus_section():
     return .040+r*np.sin(a),r*np.cos(a)
 
 
-def sealed_roll():
+def sealed_roll(amber=False):
     m=Geometry()
     y,z=papyrus_section()
-    rows=np.stack([np.stack([np.full_like(y,x),y,z],-1) for x in np.linspace(-.145,.145,10)])
+    half_width=.161 if amber else .145
+    rows=np.stack([np.stack([np.full_like(y,x),y,z],-1) for x in np.linspace(-half_width,half_width,10)])
     uv=np.stack(np.broadcast_arrays(np.linspace(0,2,len(z))[None,:],np.linspace(0,1,10)[:,None]),-1)
-    m.grid(PAPER,rows,uv)
+    m.grid(PALE_PAPER if amber else PAPER,rows,uv)
     for row in [rows[0],rows[-1]]:m.tube(EDGE,row,.0007,5)
     angle=np.linspace(0,TAU,49)
     for turn in [-.0025,.0025]:
@@ -342,7 +348,15 @@ def sealed_roll():
     for radius,depth in [(.89,.034),(1.,.041),(.94,.046),(.81,.047),(.73,.0435),(.02,.0435)]:
         outline=radius*(1.+.035*np.cos(angle*5)+.028*np.sin(angle*8))
         rows.append(np.stack([.066+.020*outline*np.cos(angle),.048+.021*outline*np.sin(angle),np.full_like(angle,depth)],-1))
-    disk=np.asarray(rows);m.grid(WAX,disk,disk[:,:,[0,1]]*12)
+    wax=AMBER if amber else WAX
+    disk=np.asarray(rows);m.grid(wax,disk,disk[:,:,[0,1]]*12)
+    if amber:
+        diamond=[[.066,.059,.0454],[.078,.048,.0454],[.066,.036,.0454],
+                 [.054,.048,.0454],[.066,.059,.0454]]
+        m.tube(wax,diamond,.00117,6)
+        for dy in [-.0047,0.,.0047]:
+            m.tube(wax,[[.061,.048+dy,.0454],[.071,.048+dy,.0454]],.00072,5)
+        return m
     for side in [-1,1]:
         m.tube(WAX,[[.066,.038,.044],[.066+side*.006,.045,.045],[.066+side*.009,.054,.045]],.0009,5)
         for j in range(3):
@@ -398,12 +412,13 @@ def write_glb(path,doc,binary):
     temporary.replace(path)
 
 
-def detach_letter():
-    # Remove only the formerly fixed red roll from the original shared table.
+def detach_letters():
+    # The two originals are separate props; leave the charter and its ink on the shared table.
     path=MODELS/"roman_writing_table.glb"
     raw=path.read_bytes()
     length=struct.unpack_from("<I",raw,12)[0];doc=json.loads(raw[20:20+length])
-    if doc.get("extras",{}).get("detachedLetter"):return
+    flags=doc.setdefault("extras",{})
+    if flags.get("detachedCorrespondence"):return
     binary=bytearray(raw[28+length:])
     def data(index):
         item=doc["accessors"][index];view=doc["bufferViews"][item["bufferView"]]
@@ -415,14 +430,20 @@ def detach_letter():
         points=data(prim["attributes"]["POSITION"])
         indices=data(prim["indices"]).reshape(-1,3)
         x,y,z=points[indices].mean(axis=1).T
-        removed=(abs(x-.48)<.19)&(abs(z-.29)<.054)&(y>.838)
+        name=doc["materials"][prim["material"]]["name"]
+        removed=np.zeros(len(indices),dtype=bool)
+        if name in ["Parchment","Papyrus edge","Seal cord","Amber seal","Wax mark"]:
+            removed|=((abs(x-.18)<.20)&(abs(z-.12)<.054)|(abs(x-.86)<.23)&(abs(z-.39)<.061))&(y>.838)
+        if not flags.get("detachedLetter"):
+            removed|=(abs(x-.48)<.19)&(abs(z-.29)<.054)&(y>.838)
         remaining=indices[~removed].copy().ravel()
         if len(remaining):
             indices.ravel()[:len(remaining)]=remaining
             item=doc["accessors"][prim["indices"]];item["count"]=len(remaining)
             if "min" in item:item.update(min=[int(remaining.min())],max=[int(remaining.max())])
             keep.append(prim)
-    doc["meshes"][0]["primitives"]=keep;doc.setdefault("extras",{})["detachedLetter"]=True
+    doc["meshes"][0]["primitives"]=keep
+    flags.update(detachedCorrespondence=True,detachedLetter=True)
     for mat in doc["materials"]:
         pbr=mat["pbrMetallicRoughness"]
         if mat["name"]=="Court oak":pbr.update(baseColorFactor=[.54,.50,.47,1.],roughnessFactor=.67)
@@ -512,4 +533,5 @@ if __name__=="__main__":
         export_mesh(parts/"Hair.glb",cropped_hair(),MATERIALS)
         pack_scribe(parts)
     export_mesh(MODELS/"roman_sealed_letter.glb",sealed_roll(),MATERIALS)
-    detach_letter()
+    export_mesh(MODELS/"roman_ochre_letter.glb",sealed_roll(amber=True),MATERIALS)
+    detach_letters()

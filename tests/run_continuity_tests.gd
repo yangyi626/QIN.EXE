@@ -24,6 +24,24 @@ func finger_clearances(hall: RomanCouncil) -> Array[float]:
 			var hit:=paper.intersect_segment(Vector3(p.x,.15,p.z),Vector3(p.x,0,p.z))
 			if hit:nearest[digit]=minf(nearest[digit],p.y-Vector3(hit.position).y)
 	return nearest
+
+func correspondence_fits(council: RomanCouncilView) -> bool:
+	# Match the narrow panel used by the playable court's evidence dialog.
+	var holder:=Control.new()
+	root.add_child(holder)
+	council.show_proof_object("letters",holder,false,Rect2(0,0,319,352))
+	var view:=holder.find_children("*","SubViewport",true,false)[0] as SubViewport
+	var lens:=view.get_camera_3d()
+	var margin:=Rect2(Vector2(6,6),Vector2(view.size)-Vector2(12,12))
+	var fits:=view.world_3d==council.view_3d.find_world_3d()
+	for roll: MeshInstance3D in [council.hall.letter,council.hall.ochre_letter]:
+		var bounds:=roll.mesh.get_aabb()
+		for corner in 8:
+			var point:=roll.to_global(bounds.get_endpoint(corner))
+			fits=fits and not lens.is_position_behind(point) and margin.has_point(lens.unproject_position(point))
+	holder.queue_free()
+	return fits
+
 func run() -> void:
 	var game: ContinuousExpedition=load("res://scenes/continuous_expedition.tscn").instantiate()
 	root.add_child(game);await process_frame
@@ -142,6 +160,7 @@ func run() -> void:
 	check(voting.position.distance_to(letters.position)>70 and charter.position.distance_to(letters.position)>55,"the voting diptych, two letters and charter have distinct investigation targets")
 	var desk_button:=game.play_layer.get_node("council_desk") as Button
 	var stamp:=council.point_at("letters")
+	var ochre_stamp:=council.hall.ochre_seal()
 	var contact:=finger_clearances(council.hall)
 	check(contact.min()>=0.0 and contact.max()<.0015,"all four pads meet the top winding of the physical letter within 1.5 mm")
 	desk_button.pressed.emit()
@@ -150,6 +169,8 @@ func run() -> void:
 	council.update_room(1.,true,true,false)
 	check(council.at_desk and game.journey.investigation_stations.europe==1 and letters.visible and not voting.visible and not charter.visible,"the close desk view persists and keeps its letter target available")
 	check(halfway>0 and halfway<1 and absf(council.point_at("letters").distance_to(stamp)-RomanCouncil.LETTER_TRAVEL)<.0001 and is_equal_approx(council.hall.writing_arm.get_blend_shape_value(0),1.),"the hand and the selectable wax seal advance together")
+	check(council.hall.ochre_seal().is_equal_approx(ochre_stamp),"the other directive remains at its original place on the desk")
+	check(correspondence_fits(council),"both physical rolls fit completely in the same-world proof panel")
 	desk_button.pressed.emit()
 	council.update_room(.1,true,true,false)
 	council.update_room(.1,true,false,false)

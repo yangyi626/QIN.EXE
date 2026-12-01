@@ -7,15 +7,17 @@ const TABLE_YAW := -.16
 const VOTING := Vector3(-1.55,0,-1.57)
 const LETTER := Vector3(.48,.894,.29)
 const CHARTER := Vector3(1.05,.863,.62)
+const WAX_CENTER := Vector3(.066,.048,.045)
+const LETTER_TRAVEL := .132
 var witness: Node3D
 var head: Node3D
 var lids: MeshInstance3D
 var writing_arm: MeshInstance3D
 var letter: MeshInstance3D
+var ochre_letter: MeshInstance3D
 var desk_frame: Node3D
 var reach := 0.0
 var brazier_flame: ShaderMaterial
-const LETTER_TRAVEL := .085
 
 func prop(model: String,where: Vector3,angle: float=0.0,scale_value: float=1.0) -> MeshInstance3D:
 	var item:=MeshInstance3D.new()
@@ -36,18 +38,24 @@ func person(model: PackedScene,where: Vector3,angle: float) -> Node3D:
 	return body
 
 func _ready() -> void:
-	var shell:=prop("roman_council_hall",Vector3.ZERO)
+	apply_stone(prop("roman_council_hall",Vector3.ZERO))
+	apply_stone(prop("roman_open_portal",Vector3.ZERO))
+	var table:=prop("roman_writing_table",TABLE,TABLE_YAW)
+	table.scale.x=.78
+	build_furnishings()
+
+func apply_stone(shell: MeshInstance3D) -> void:
 	for surface in shell.mesh.get_surface_count():
 		var base:=shell.mesh.surface_get_material(surface) as StandardMaterial3D
-		if base.resource_name not in ["Pale limestone","Corbel stone","Hall flagstones"]:continue
+		if base.resource_name not in ["Coursed limestone","Worn soffit","Pale limestone","Corbel stone","Hall flagstones","Spandrel stone"]:continue
 		var limestone:=ShaderMaterial.new()
 		limestone.shader=preload("res://shaders/roman_hall_stone.gdshader")
 		limestone.set_shader_parameter("stone",base.albedo_texture)
 		limestone.set_shader_parameter("grain",preload("res://assets/models/environment/europe_travertine.jpg"))
 		limestone.set_shader_parameter("tint",Color("#a69a85") if base.resource_name=="Hall flagstones" else Color("#989692"))
 		shell.set_surface_override_material(surface,limestone)
-	var table:=prop("roman_writing_table",TABLE,TABLE_YAW)
-	table.scale.x=.78
+
+func build_furnishings() -> void:
 	prop("roman_voting_seat",VOTING,.08)
 	prop("roman_curule_chair",SEAT)
 	var brazier:=prop("roman_bronze_brazier",Vector3(2.25,0,-1.40))
@@ -81,6 +89,9 @@ func _ready() -> void:
 	letter=prop("roman_sealed_letter",Vector3.ZERO)
 	letter.reparent(desk_frame,false)
 	letter.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	ochre_letter=prop("roman_ochre_letter",Vector3(.367,0,.023),.095)
+	ochre_letter.reparent(desk_frame,false)
+	ochre_letter.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	person(preload("res://assets/models/roman_delegate_blue.glb"),Vector3(-3.36,0,-4.52),.39)
 	person(preload("res://assets/models/roman_delegate_red.glb"),Vector3(-2.33,0,-4.57),.11)
 
@@ -89,9 +100,15 @@ func present_letter(amount: float) -> void:
 	writing_arm.set_blend_shape_value(0,reach)
 	letter.position.z=reach*LETTER_TRAVEL
 
+func letter_pair_center() -> Vector3:
+	return desk_frame.transform*(letter.position.lerp(ochre_letter.position,.5)+Vector3(0,.034,.008))
+
+func ochre_seal() -> Vector3:
+	return desk_frame.transform*(ochre_letter.transform*WAX_CENTER)
+
 func point_at(id: String) -> Vector3:
 	if id=="voting":return VOTING+Vector3(-.08,.622,.04).rotated(Vector3.UP,.08)
-	if id=="letters":return desk_frame.transform*(letter.position+Vector3(.066,.048,.045))
+	if id=="letters":return desk_frame.transform*(letter.position+WAX_CENTER)
 	var local: Vector3=CHARTER
 	local.x*=.78
 	return TABLE+local.rotated(Vector3.UP,TABLE_YAW)

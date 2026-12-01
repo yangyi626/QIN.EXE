@@ -1,8 +1,9 @@
 class_name RomanCouncilView
 extends FieldInvestigationView
 ## The two sealed letters, voting diptych and charter remain on their physical surfaces.
-const EYE := Vector3(0,1.13,2.60)
-const FOCUS := Vector3(0,1.012,-1.64)
+const EYE := Vector3(-.49,1.23,2.98)
+const FOCUS := Vector3(-.69,1.02,-1.68)
+const HALL_FOV := 39.0
 var hall: RomanCouncil
 var flame: OmniLight3D
 var elapsed:=0.0
@@ -15,14 +16,15 @@ func build_scene() -> void:
 	view_3d.add_child(hall)
 	# The hillside and trees can be seen through both sides of the open stone portal.
 	var slope:=hall.prop("roman_outer_hill",Vector3.ZERO)
+	slope.scale.y=.58
 	var hillside:=slope.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 	hillside.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	hillside.albedo_color=Color(.83,.84,.83)
+	hillside.albedo_color=Color(.78,.76,.71)
 	slope.material_override=hillside
 	slope.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	build_lights()
 	camera=Camera3D.new()
-	camera.fov=37.0
+	camera.fov=HALL_FOV
 	camera.near=.045
 	camera.far=48.0
 	view_3d.add_child(camera)
@@ -34,8 +36,8 @@ func build_scene() -> void:
 
 func proof_closeup(id: String,annotation: bool) -> Array:
 	if id!="letters":return super.proof_closeup(id,annotation)
-	var focus:=point_at(id)
-	return [focus+Vector3(-.095,.36,.27),focus,37.]
+	var focus:=hall.letter_pair_center()
+	return [focus+Vector3(-.090,.68,.78),focus,47.]
 
 func stage_cue(cue: Dictionary,reduced_motion: bool) -> void:
 	super.stage_cue(cue,reduced_motion)
@@ -62,8 +64,10 @@ func build_lights() -> void:
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	world.environment=env
 	view_3d.add_child(world)
-	add_lamp(Vector3(-3.52,1.99,-4.73),Color("#d3dff5"),.71,7.6)
-	add_lamp(Vector3(-.78,2.39,.88),Color("#fbecd7"),.81,4.2)
+	add_lamp(Vector3(-3.46,2.15,-4.87),Color("#d7e3f7"),.74,7.2)
+	add_lamp(Vector3(-.60,2.12,1.02),Color("#fbecd7"),.83,4.0)
+	var door_bounce:=add_lamp(Vector3(-2.78,1.45,-3.25),Color("#cec5b6"),.42,3.3)
+	door_bounce.shadow_enabled=false
 	var reflected:=add_lamp(Vector3(1.41,1.28,-2.08),Color("#e7ad70"),.60,3.4)
 	reflected.shadow_enabled=false
 	flame=add_lamp(Vector3(2.25,1.40,-1.39),Color("#ffc582"),.68,3.4)
@@ -82,9 +86,9 @@ func add_lamp(at: Vector3,tint: Color,energy: float,radius: float) -> OmniLight3
 	return lamp
 
 func aim() -> void:
-	var focus:=Vector3(.66,1.05,-.08) if at_desk else FOCUS
-	var eye:=Vector3(.25,1.41,1.55) if at_desk else EYE
-	camera.fov=39.0 if at_desk else 37.0
+	var focus:=Vector3(.61,1.085,-.035) if at_desk else FOCUS
+	var eye:=Vector3(.83,1.18,1.55) if at_desk else EYE
+	camera.fov=37.0 if at_desk else HALL_FOV
 	camera.position=focus+(eye-focus).rotated(Vector3.UP,yaw*(.48 if at_desk else .67))
 	camera.look_at(focus,Vector3.UP)
 	project_points()
@@ -134,7 +138,7 @@ func animate_scene(delta: float,speaking: bool) -> void:
 	if previous!=gesture:
 		hall.present_letter(smoothstep(0.,1.,gesture))
 		project_points()
-	hall.head.rotation.y=lerpf(-.12,.16,gesture)+(.045*sin(elapsed*1.34) if speaking else .014*sin(elapsed*.48))
+	hall.head.rotation.y=lerpf(-.12,.36,gesture)+(.045*sin(elapsed*1.34) if speaking else .014*sin(elapsed*.48))
 	hall.head.rotation.x=.03+.085*sin(gesture*PI)+(.021*sin(elapsed*2.44) if speaking else 0.0)
 	var blink_time:=fposmod(elapsed,4.37)
 	hall.lids.set_blend_shape_value(0,smoothstep(2.78,2.87,blink_time)*(1.0-smoothstep(2.90,3.04,blink_time)))
