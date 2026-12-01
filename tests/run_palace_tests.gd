@@ -26,6 +26,25 @@ func run() -> void:
 	check(game.core.export_save()==before,"distantEinteraction cannot grant evidence or advance dialogue")
 	var path:=world.navigation_grid.get_id_path(Vector2i(0,14),Vector2i(10,-9))
 	check(not path.is_empty(),"walk-to-target has a route around people and furniture to accounting desk")
+	var old_save := Vector3(XianyangHall.PILLAR_X, 0.05, XianyangHall.PILLAR_Z[2])
+	var piers_follow_model:=true
+	for side in ["West","East"]:
+		var pier:=world.hall.find_child("Column2"+side,true,false) as MeshInstance3D
+		var foot:=Vector2(pier.position.x,pier.position.z)
+		var fitted:=false
+		for rect in world.solid_footprints:
+			if rect.get_center().distance_to(foot)<.01 and is_equal_approx(rect.size.x,1.66*pier.scale.x+.68):
+				fitted=true
+		piers_follow_model=piers_follow_model and fitted
+	check(piers_follow_model,"both enlarged central plinths have navigation clearance at their imported position and scale")
+	var restored := world.restored_position(old_save)
+	var cell := Vector2i(roundi(restored.x * 2.0), roundi(restored.z * 2.0))
+	check(not world.navigation_grid.is_point_solid(cell) and restored.distance_to(old_save) > .5, "a save inside a remodeled plinth resumes on reachable floor")
+	check(world.restored_position(Vector3(0,.05,7)).is_equal_approx(Vector3(0,.05,7)), "unobstructed legacy saves retain their exact position")
+	var map_stand:=world.hall.find_child("RouteTable",true,false) as MeshInstance3D
+	var map_position:=map_stand.global_position
+	var valid_save:=world.restored_position(map_position)
+	check(world.navigation_grid.is_point_solid(Vector2i(roundi(map_position.x*2),roundi(map_position.z*2))) and valid_save.distance_to(map_position)>.8,"the physical route table blocks walking and an older save inside it resumes in the aisle")
 	var first_position:=world.player.position
 	world.player.position=Vector3(-3,0.05,1.2)
 	world.update_camera(1)

@@ -449,7 +449,12 @@
               "y": 0.46,
               "kind": "question_proof",
               "question": "tracks",
-              "proof": "tracks"
+              "proof": "tracks",
+              "short": "蹄印",
+              "offset": [
+                -27,
+                -13
+              ]
             },
             {
               "id": "families",
@@ -458,7 +463,12 @@
               "y": 0.55,
               "kind": "question_proof",
               "question": "families",
-              "proof": "hostages"
+              "proof": "hostages",
+              "short": "名册",
+              "offset": [
+                46,
+                34
+              ]
             },
             {
               "id": "signal",
@@ -467,7 +477,12 @@
               "y": 0.36,
               "kind": "question_proof",
               "question": "signal",
-              "proof": "signal"
+              "proof": "signal",
+              "short": "结绳",
+              "offset": [
+                -38,
+                -26
+              ]
             }
           ]
         }
@@ -643,7 +658,12 @@
               "y": 0.46,
               "kind": "question_proof",
               "question": "ledger",
-              "proof": "ledger"
+              "proof": "ledger",
+              "short": "底账",
+              "offset": [
+                -48,
+                31
+              ]
             },
             {
               "id": "ports",
@@ -652,7 +672,12 @@
               "y": 0.55,
               "kind": "question_proof",
               "question": "ports",
-              "proof": "ports"
+              "proof": "ports",
+              "short": "密档",
+              "offset": [
+                56,
+                -43
+              ]
             },
             {
               "id": "terms",
@@ -661,7 +686,12 @@
               "y": 0.36,
               "kind": "question_proof",
               "question": "terms",
-              "proof": "terms"
+              "proof": "terms",
+              "short": "新约",
+              "offset": [
+                58,
+                43
+              ]
             }
           ]
         }
@@ -840,6 +870,11 @@
           "points": [
             {
               "id": "water",
+              "short": "查水样",
+              "offset": [
+                -22,
+                -22
+              ],
               "label": "水样与发热名册 · 查问",
               "x": 0.22,
               "y": 0.46,
@@ -849,6 +884,11 @@
             },
             {
               "id": "ships",
+              "short": "核船簿",
+              "offset": [
+                -68,
+                -49
+              ],
               "label": "远洋船队保全簿 · 查问",
               "x": 0.52,
               "y": 0.55,
@@ -858,6 +898,11 @@
             },
             {
               "id": "covenant",
+              "short": "问转运约",
+              "offset": [
+                67,
+                -17
+              ],
               "label": "清水与转运约 · 查问",
               "x": 0.78,
               "y": 0.36,
@@ -1038,6 +1083,11 @@
           "points": [
             {
               "id": "letters",
+              "short": "核两封信",
+              "offset": [
+                -22,
+                -27
+              ],
               "label": "元老院两封密函 · 查问",
               "x": 0.22,
               "y": 0.46,
@@ -1047,6 +1097,11 @@
             },
             {
               "id": "voting",
+              "short": "查议席",
+              "offset": [
+                8,
+                -31
+              ],
               "label": "表决席次与粮价记录 · 查问",
               "x": 0.52,
               "y": 0.55,
@@ -1056,6 +1111,11 @@
             },
             {
               "id": "charter",
+              "short": "验约章",
+              "offset": [
+                30,
+                14
+              ],
               "label": "逐城自治约章草案 · 查问",
               "x": 0.78,
               "y": 0.36,
@@ -1238,6 +1298,11 @@
           "points": [
             {
               "id": "soundings",
+              "short": "核测深簿",
+              "offset": [
+                30,
+                -14
+              ],
               "label": "返航船测深与风带簿 · 查问",
               "x": 0.22,
               "y": 0.46,
@@ -1247,6 +1312,11 @@
             },
             {
               "id": "city_terms",
+              "short": "读城邦信",
+              "offset": [
+                75,
+                -32
+              ],
               "label": "新大陆城邦回书 · 查问",
               "x": 0.52,
               "y": 0.55,
@@ -1256,6 +1326,11 @@
             },
             {
               "id": "route",
+              "short": "看分段航图",
+              "offset": [
+                -50,
+                -94
+              ],
               "label": "分段航路与互济约 · 查问",
               "x": 0.78,
               "y": 0.36,
@@ -1430,6 +1505,8 @@
           "points": [
             {
               "id": "permissions",
+              "short": "核授权简",
+              "offset": [88, -67],
               "label": "历次授权原件 · 查问",
               "x": 0.22,
               "y": 0.46,
@@ -1439,6 +1516,8 @@
             },
             {
               "id": "council",
+              "short": "看会签牍",
+              "offset": [-46, -48],
               "label": "具名复核与撤权宪约 · 查问",
               "x": 0.52,
               "y": 0.55,
@@ -1448,6 +1527,8 @@
             },
             {
               "id": "origin",
+              "short": "验归档匣",
+              "offset": [43, -38],
               "label": "南极舱真相对照 · 查问",
               "x": 0.78,
               "y": 0.36,

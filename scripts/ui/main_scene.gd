@@ -310,11 +310,11 @@ func _ready() -> void:
 
 func _build_theme() -> Theme:
 	var th := Theme.new()
-	if OS.has_feature("web"):
-		# Browsers cannot access the desktop fonts used by SystemFont.
-		var web_font := preload("res://assets/fonts/NotoSansCJKsc-Regular.otf")
-		web_font.fallbacks = [preload("res://assets/fonts/NotoEmoji-Variable.ttf"), preload("res://assets/fonts/NotoSansSymbols2-Regular.ttf")]
-		th.default_font = web_font
+	if OS.has_feature("web") or OS.get_name() == "macOS":
+		# Share the bundled CJK font with the campaign and avoid platform-specific fallback failures.
+		var bundled_font := preload("res://assets/fonts/NotoSansCJKsc-Regular.otf")
+		bundled_font.fallbacks = [preload("res://assets/fonts/NotoEmoji-Variable.ttf"), preload("res://assets/fonts/NotoSansSymbols2-Regular.ttf")]
+		th.default_font = bundled_font
 	else:
 		var sf := SystemFont.new()
 		sf.font_names = PackedStringArray(["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Sans-Serif"])
@@ -1352,11 +1352,15 @@ func _populate_codex() -> void:
 						quote = "「%s」" % str(arr[0])
 						break
 			var collected: bool = adv["id"] in _meta_save.get("summoned", [])
-			_codex_grid.add_child(_make_codex_card(
+			var card := _make_codex_card(
 				adv["name"], "-%d" % int(adv["cost"]), "★已收录" if collected else "常驻",
 				adv["skill"], quote, "- ★ 已收录 -" if collected else "- 玄黑名臣 -", "NO.%02d" % idx,
 				GOLD if collected else CYAN, Color("#4a3614") if collected else Color("#24201a"), adv.get("portrait", "")
-			))
+			)
+			_codex_grid.add_child(card)
+			if adv["id"] == "huoqubing":
+				var controls := card.get_child(0) as VBoxContainer
+				_button(controls, "察看人物模型", func(): HeroGallery.open_on(self, "huoqubing", false))
 			idx += 1
 	elif _codex_mode == "landmarks":
 		_codex_grid.add_child(_make_codex_card(

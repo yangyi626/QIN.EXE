@@ -103,6 +103,35 @@ func show_line(line: Dictionary) -> void:
 	# Base render prepares controls; the director chooses when each voice begins.
 	captured_line=line.duplicate(true)
 
+var hero_encounter: HeroEncounter
+
+func open_camp() -> void:
+	super.open_camp()
+	button(modal_panel, "camp_models", "人物模型", Vector2(1028, 156), Vector2(172, 48), func(): HeroGallery.open_on(self, "huoqubing"))
+
+func update_hero_encounter(delta: float) -> void:
+	var role := ""
+	if stage_group.is_visible_in_tree():
+		if view.get("phase", "") in ["recruit", "recruit_result"] and view.get("recruit", "") == "huoqubing":
+			role = "huoqubing"
+		elif directing and cue_art == "res://assets/participation/emperor_address.jpg":
+			role = "emperor"
+	if is_instance_valid(hero_encounter) and role != hero_encounter.role:
+		hero_encounter.hide()
+		hero_encounter.queue_free()
+		hero_encounter = null
+	if role.is_empty():
+		return
+	if not is_instance_valid(hero_encounter):
+		hero_encounter = HeroEncounter.new()
+		hero_encounter.name = "HeroEncounter"
+		hero_encounter.role = role
+		if role == "huoqubing" and (view.get("phase") == "recruit_result" or int(view.get("recruit_round", 0)) > 0):
+			hero_encounter.time = 5.36
+		hero_encounter.size = BASE
+		stage_art.add_sibling(hero_encounter)
+	hero_encounter.advance(delta, not paused and modal.is_empty(), preference_panel.reduced_motion)
+
 func render_stage() -> void:
 	super.render_stage()
 	if not is_instance_valid(scene_controls):return
@@ -161,6 +190,7 @@ func build_sequence(kind: String,id: String) -> Array[Dictionary]:
 			var emperor: bool=line["actor"]=="emperor"
 			var art: String=shot("emperor_question") if emperor else dialogue_art(line["actor"],chapter_id)
 			var reply_beat:=beat(line["actor"],line["text"],art,"你的原话 · 他必须听见" if emperor else "他听见之后 · 看他怎样回应","听他回答 →" if emperor else "听清了，继续查问 →")
+			if kind=="question":reply_beat["question_id"]=id
 			reply_beat["dynamic"]=kind=="free_reply" and not emperor and model_reply_voice
 			result.append(reply_beat)
 	elif kind=="proof":
@@ -402,6 +432,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if not is_instance_valid(scene_controls):return
+	update_hero_encounter(delta)
 	if directing and stage_group.visible:
 		if not paused and modal.is_empty():sequence_age+=delta
 		stage_art.texture=load(resolve_art(cue_art))
