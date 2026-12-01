@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 from gltf_mesh import Geometry, export_mesh, normalized
 from witness_eyes import EYES, EYE_MATERIAL, Eye, build_globes, build_lids, cut_face
+from witness_mouth import build_mouth, mouth_cut
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "assets/models"
@@ -141,7 +142,8 @@ def scalp(a,row):
     volume=(.0011+crown*height)*height-.00046
     return skull+outward*volume[...,None],outward
 
-def hair_ribbon(mesh, spine, outward, fraction, width, lift, shade=1.):
+def hair_ribbon(mesh, spine, outward, fraction, width, lift, shade=1.,
+                surface="Sculpted hair locks"):
     # Each lock has a broad crown and very thin edges that settle into the hair beneath it.
     crosswise=np.linspace(-1,1,11)
     tangent=normalized(np.gradient(spine,axis=0))
@@ -155,7 +157,7 @@ def hair_ribbon(mesh, spine, outward, fraction, width, lift, shade=1.):
     p=spine[:,None,:]+across[:,None,:]*(radius*u)[...,None]+outward[:,None,:]*ridge[...,None]
     coloring=shade*(.91+.09*shoulder)
     uv=np.stack([(u+1)*.5,t],-1)
-    mesh.grid("Sculpted hair locks",p,uv,tint=np.repeat(coloring[...,None],3,axis=-1).reshape(-1,3))
+    mesh.grid(surface,p,uv,tint=np.repeat(coloring[...,None],3,axis=-1).reshape(-1,3))
 
 def hair_textures(study):
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,960),np.linspace(0,1,520))
@@ -342,29 +344,9 @@ def lip_bounds(x):
     mid=315.8+.85*u*u+.32*u
     return mid,arc,mid-2.0-10.8*arc,mid+2.0+16.2*arc
 
-def mouth_pose(amount):
-    x,v=np.meshgrid(np.linspace(-51,51,63),np.linspace(0,1,19))
-    mid,arc,top,bottom=lip_bounds(x)
-    mesh=Geometry()
-    gap_top=mid-(.52+1.6*amount)*arc
-    gap_bottom=mid+(.54+12.0*amount)*arc
-    for edge,inner,lip_depth,reverse in [(top-.9,gap_top,.00136,True),
-                                         (bottom+.9,gap_bottom,.00180,False)]:
-        row=edge+(inner-edge)*v
-        a=np.arcsin(np.clip(x/spline(PROFILE[:,1],row),-.94,.94))
-        relief=lip_depth*np.sin(np.pi*v)**.8*arc+.00035
-        mesh.grid("Lips",patch(x,row,relief),coords(a,row),reverse=reverse)
-    row=top+(bottom-top)*v
-    mesh.grid("Mouth interior",patch(x,row,-.005-.0016*np.sin(np.pi*v)*arc),
-              np.stack([x/102+.5,v],-1),reverse=True)
-    return mesh
-
-def mouth():
-    materials={
-        "Lips":([1,1,1],"materials/shahe_registered_face.jpg",.83,None),
-        "Mouth interior":([.036,.011,.009],None,.94,None),
-    }
-    export_mesh(MODELS/"shahe_mouth.glb",mouth_pose(0),materials,poses={"Speak":mouth_pose(1)})
+def project_lip(x,row,depth):
+    a=np.arcsin(np.clip(x/spline(PROFILE[:,1],row),-.94,.94))
+    return patch(x,row,depth),coords(a,row)
 
 def build():
     img=Image.open(ROOT/"docs/art/shahe-turnaround.jpg").convert("RGB")
@@ -379,10 +361,7 @@ def build():
     head=points(a,y)
     uv=coords(a,y)
     x=head[:,:,0]/SCALE
-    _,_,top,bottom=lip_bounds(x)
-    mouth_cut=np.maximum.reduce([np.abs(x)-MOUTH_HALF_WIDTH,top-y,y-bottom])
-    mouth_cut=np.where(np.abs(a)<np.pi/2,mouth_cut,100.)
-    cut_face(mesh,"Face",head,uv,a,y,x,APERTURES,additional_cuts=mouth_cut)
+    cut_face(mesh,"Face",head,uv,a,y,x,APERTURES,additional_cuts=mouth_cut(a,x,y,MOUTH_HALF_WIDTH,lip_bounds))
     build_globes(mesh,patch,APERTURES,SCALE)
     mesh.face("Face",head[0,:-1],[0,1,0],uv=uv[0,:-1])
     neck(mesh,angles)
@@ -399,7 +378,8 @@ def build():
         "Beard":([.034,.019,.014],None,.85,None),
     })
     build_lids(study,336,.97,patch,APERTURES,MODELS,"shahe","shahe",sample,image)
-    mouth()
+    build_mouth(MODELS/"shahe_mouth.glb","materials/shahe_registered_face.jpg",MOUTH_HALF_WIDTH,
+                lip_bounds,project_lip,(1.6,12.),(.00136,.00180))
 
 if __name__=="__main__":
     build()
