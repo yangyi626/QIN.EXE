@@ -170,8 +170,7 @@ func pose_witness(speaking: bool) -> void:
 	inspector.look_toward(-.12 + .055 * sin(elapsed * .73), .025 + waybill_gaze, 0)
 	inspector.aim_witness_eyes(camera.position if reporting else witness.joints.Head.global_position)
 	var blink := maxf(0, 1.0 - absf(fmod(elapsed + 1.72, 5.37) - .11) / .10)
-	for lid in ["LeftLid", "RightLid"]:
-		(inspector.joints[lid] as MeshInstance3D).set_blend_shape_value(0, blink)
+	inspector.blink_witness(blink)
 	var mouth := .44 + .31 * sin(voice_age * 15.2) if reporting and voice_age < voice_duration else 0.0
 	(inspector.joints["Mouth"] as MeshInstance3D).set_blend_shape_value(0, mouth)
 	# One hand hangs alongside his coat, the other follows his spoken account toward the waybill.

@@ -305,11 +305,14 @@ def neck(mesh, angles):
     tint=1-.12*np.exp(-((t-.72)/.20)**2)*np.maximum(np.cos(a),0)**2
     colors=np.repeat(tint[:,:,None],3,axis=2).reshape(-1,3)
     mesh.grid("Neck",base,uv,tint=colors)
-    # Average the incident normals across the two materials at the welded jaw.
-    face,face_normals,*_=mesh.parts["Face"][0]
-    neck_normals=mesh.parts["Neck"][0][1][-len(angles):]
+    smooth_neck_seam(mesh,"Face","Neck",base[-1])
+
+def smooth_neck_seam(mesh,face_material,neck_material,jaw):
+    """Share normals along the welded jaw even though the neck has its own texture."""
+    face,face_normals,*_=mesh.parts[face_material][0]
+    neck_normals=mesh.parts[neck_material][0][1][-len(jaw):]
     vertices={tuple(vertex):index for index,vertex in enumerate(face)}
-    seam=[vertices[tuple(vertex)] for vertex in base[-1]]
+    seam=[vertices[tuple(vertex)] for vertex in jaw]
     average=normalized(face_normals[seam]+neck_normals)
     average[0]=average[-1]=normalized(average[0]+average[-1])
     face_normals[seam]=average

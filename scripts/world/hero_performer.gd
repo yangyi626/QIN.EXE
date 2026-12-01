@@ -44,6 +44,8 @@ static func create(role: String) -> HeroPerformer:
 		head.mesh=FieldAssets.mesh("meng_quay_registered_head")
 		head.position.y-=.022
 		performer.bind_witness_eyes(Vector3(.029,.141,.071),.46)
+		performer.witness_eyes.set_shader_parameter("sclera_grade",Vector3(1.10,1.04,1.31))
+		performer.witness_eyes.set_shader_parameter("cornea",Vector3(.032,.016,.136))
 		(performer.joints["LeftLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_left_lid")
 		(performer.joints["RightLid"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_right_lid")
 		(performer.joints["Mouth"] as MeshInstance3D).mesh=FieldAssets.mesh("meng_quay_mouth")

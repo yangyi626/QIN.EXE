@@ -443,6 +443,12 @@ func check_council_gesture(room: ParadoxCourtView) -> void:
 	check(bench.lift>.99 and bench.slip.position.is_equal_approx(ParadoxCouncil.RAISED),"Meng raises the signed slip on his spoken cue")
 	check(bench.sleeve.get_blend_shape_value(0)>.99 and bench.meng.joints["Mouth"].get_blend_shape_value(0)>0,"the same witness moves his sleeve and speaks")
 	check(bench.clerk.get_parent()!=bench.listener.get_parent() and not bench.clerk.rotation.is_equal_approx(bench.listener.rotation),"the clerk and listening witness have different bodies and eyelines")
+	var elapsed := room.elapsed
+	room.elapsed = 4.72-.69+.12-.06
+	room.update_room(0.,true,true,true)
+	check(bench.meng.joints["LeftLid"].get_blend_shape_value(1)>.99,
+		"the final council blink follows Meng's fitted halfway lid during the line")
+	room.elapsed = elapsed
 	room.respond({"actor":"terminal","text":"请核对。"})
 	room.update_room(.1,true,true,true)
 	check(is_zero_approx(bench.lift) and is_zero_approx(bench.meng.joints["Mouth"].get_blend_shape_value(0)),"the terminal's reply leaves Meng listening")
@@ -791,6 +797,11 @@ func check_guild_investigation(game: ContinuousExpedition) -> void:
 	check(guild.inspector.grip("Right").global_position.distance_to(wrist_before)>.035
 		and not guild.inspector.joints["RightArm"].quaternion.is_equal_approx(shoulder_before),
 		"the witness reaches toward the waybill with the replacement shoulder attached")
+	guild.elapsed = 5.37-1.72+.11-.05
+	guild.pose_witness(true)
+	check(guild.inspector.joints["RightLid"].get_blend_shape_value(1)>.99,
+		"the guild blink follows Meng's fitted halfway lid while he answers")
+	guild.elapsed = previous_clock
 	guild.speaker = previous_speaker
 	guild.voice_age = previous_age
 	guild.voice_duration = previous_duration

@@ -2,8 +2,8 @@
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-from build_shahe_head import hair_ribbon, image, sample, soften, spline
+from PIL import Image, ImageFilter
+from build_shahe_head import hair_ribbon, image, sample, smooth_neck_seam, soften, spline
 from gltf_mesh import Geometry, export_mesh, normalized
 from witness_eyes import EYES, EYE_MATERIAL, Eye, build_globes, build_lids, cut_face
 from witness_mouth import build_mouth, mouth_cut
@@ -13,8 +13,8 @@ MODELS = ROOT / "assets/models"
 TAU = 2*np.pi
 SCALE = .00122
 APERTURES = {
-    -1: Eye(10.9, 35.8, 126.8, 127.0, 4.6, 3.6, .533),
-     1: Eye(10.6, 36.9, 126.7, 127.2, 4.8, 3.45, .571),
+    -1: Eye(10.9, 37.0, 127.2, 128.1, 5.2, 3.0, .544),
+     1: Eye(10.6, 38.1, 127.1, 127.9, 5.0, 3.2, .566),
 }
 # Image row, half width at the skin, midline profile, cheek plane and far skull.
 SHAPE = np.array([
@@ -22,8 +22,8 @@ SHAPE = np.array([
     [72,60,1527,1527,1672],[87,61,1522,1522,1670],[101,57,1520,1520,1668],
     [116,56,1524,1526,1667],[125,54,1527,1530,1665],[136,53,1518,1531,1663],
     [148,51,1511,1533,1661],[157,48,1506,1535,1658],[164,47,1511,1537,1654],
-    [170,45,1520,1538,1649],[179,42,1517,1535,1645],[186,39,1518,1534,1636],
-    [197,31,1519,1531,1618],[207,20,1520,1529,1593],[216,7,1531,1531,1569],
+    [170,45,1520,1538,1649],[179,43,1517,1535,1645],[186,41,1518,1534,1636],
+    [197,34,1519,1531,1618],[207,23,1520,1529,1593],[216,7,1531,1531,1569],
 ],dtype=float)
 
 def contour(column, y):
@@ -45,11 +45,19 @@ def positions(a,y):
     side=central-(central-cheek)*near**.68+(back-central)*np.maximum(-c,0)**.85
     breadth=np.interp(y,[107,129,157,170,178,191],[17,16,14,15,26,30])
     side-=(cheek-contour(2,y))*np.exp(-(x/breadth)**2)*near**1.3
-    sockets=np.exp(-((np.abs(x)-25)/13)**2-((y-125)/8.6)**2)
-    cheekbone=np.exp(-((np.abs(x)-39)/9.3)**2-((y-146)/9.8)**2)
-    ridges=np.exp(-((np.abs(x)-25)/14)**2-((y-113)/4.9)**2)
-    lid=np.exp(-((np.abs(x)-26)/12)**2-((y-133)/3.2)**2)
-    side+=(3.7*sockets-4.1*cheekbone-1.4*ridges-1.55*lid)*near
+    distance=np.abs(x)
+    sockets=np.exp(-((distance-25)/13)**2-((y-124)/7.9)**2)
+    cheekbone=np.exp(-((distance-39)/10.1)**2-((y-146)/11)**2)
+    brow_row=110+.007*(distance-28)**2
+    ridges=np.exp(-((distance-27)/15)**4-((y-brow_row)/6.9)**2)
+    lid_row=134+.013*(distance-25)**2
+    eye_bag=np.exp(-((distance-25)/12)**2-((y-lid_row)/4.9)**2)
+    lower_crease=np.exp(-((distance-25)/15)**2-((y-lid_row-5.1)/2.1)**2)
+    glabella=np.exp(-((distance-6.2)/2.8)**2-((y-107)/11.2)**2)
+    fold_line=13.1+.46*np.maximum(y-152,0)
+    fold=np.exp(-((distance-fold_line)/3.0)**2-((y-175)/15)**2)
+    side+=(3.3*sockets-3.3*cheekbone-2.7*ridges-2.0*eye_bag
+           +.68*lower_crease-.84*glabella+1.0*fold)*near
     return np.stack((x*SCALE,.142+(125-y)*SCALE,(1593-side)*SCALE),-1)
 
 def face_uv(a,y):
@@ -63,6 +71,18 @@ def patch(x,y,offset):
     mesh=positions(a,y)
     mesh[...,2]+=offset
     return mesh
+
+def eye_rims(mesh):
+    u,v=np.meshgrid(np.linspace(0,1,55),np.linspace(0,1,8))
+    arc=np.sin(np.pi*u)**.8
+    for sign,eye in APERTURES.items():
+        x=sign*(eye.inner+(eye.outer-eye.inner)*u)
+        _,bottom=eye.outline(u)
+        row=bottom+(.94*v-.31)*arc
+        rising=.00043*np.sin(np.pi*v)**.92*arc
+        zone=np.arcsin(x/contour(1,row))
+        tint=1-.10*np.exp(-(v/.23)**2)*arc
+        mesh.grid("Skin",patch(x,row,rising),face_uv(zone,row),tint=tint.reshape(-1,1),reverse=sign>0)
 
 def face_map(study):
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,1056),np.linspace(34,216,662))
@@ -79,20 +99,34 @@ def face_map(study):
     hair=sample(study,1637+11*np.sin(a*2.0),np.clip(136+(y-135)*.50,112,169))
     neck=sample(study,1597+8*np.sin(a*2.0),np.clip(y+14,175,208))
     rear=hair*(1-nape_fade[...,None])+neck*nape_fade[...,None]
-    image("meng_registered_skin.jpg",c*(1-back[...,None])+rear*back[...,None])
+    skin=c*(1-back[...,None])+rear*back[...,None]
+    # Extract the fine texture frequencies and add pores below the photographed resolution.
+    greyscale=Image.fromarray(np.uint8(np.clip(skin.mean(axis=-1),0,255)))
+    fine=np.asarray(greyscale.filter(ImageFilter.GaussianBlur(.8)),dtype=float)
+    blurred=np.asarray(greyscale.filter(ImageFilter.GaussianBlur(3.7)),dtype=float)
+    rng=np.random.default_rng(219)
+    pore=np.asarray(Image.fromarray(rng.integers(0,255,fine.shape,dtype=np.uint8))
+                    .filter(ImageFilter.GaussianBlur(.85)),dtype=float)
+    relief=(fine-blurred)*.024+(pore-127.5)*.0032
+    dy,dx=np.gradient(relief)
+    bump=normalized(np.stack([-dx,dy,np.ones_like(dx)],-1))
+    image("meng_skin_relief.jpg",127.5*(bump+1))
+    image("meng_registered_skin.jpg",skin+(pore-127.5)[...,None]*.047)
 
 def ears(mesh,study):
     a,t=np.meshgrid(np.linspace(0,TAU,55),np.linspace(.018,1,26))
     for side in (-1,1):
         # The helix sits just outside the skull and curves back around the concha.
-        y=.108+.0215*t*np.cos(a)-.004*np.sin(a)*t
-        z=-.016+.015*t*np.sin(a)-.003*t*np.cos(a)
+        y=.108+.0238*t*np.cos(a)-.004*np.sin(a)*t
+        z=-.013+.0162*t*np.sin(a)-.004*t*np.cos(a)
         support=.052+.0012*np.sin(a)
-        ridge=.0105*np.sin(np.pi*t)**1.30
-        x=side*(support+(ridge-.0019*np.exp(-((t-.39)/.19)**2))*(1+.12*np.sin(a)))
+        helix=.0086*np.sin(np.pi*t)**1.26+.0024*np.exp(-((t-.72)/.13)**2)
+        concha=.0034*np.exp(-((t-.38)/.21)**2-((np.sin(a)-.31)/.64)**2)
+        tragus=.0022*np.exp(-((t-.37)/.16)**2-((np.sin(a)-.91)/.28)**2)
+        x=side*(support+helix-concha+tragus)
         u=.5+.46*t*np.sin(a)
         v=.5-.46*t*np.cos(a)
-        mesh.grid("Ear",np.stack([x,y,z],-1),np.stack([u,v],-1),reverse=side<0)
+        mesh.grid("Ear",np.stack([x,y,z],-1),np.stack([u,v],-1),reverse=side>0)
     y,x=np.meshgrid(np.linspace(129,169,154),np.linspace(1591,1628,125),indexing="ij")
     pigment=sample(study,x,y)
     image("meng_quay_ear.jpg",np.array([139,98,78])+.81*(pigment-pigment.mean(axis=(0,1))))
@@ -101,12 +135,12 @@ def ears(mesh,study):
 CROWN=np.array([
     [34,19,1586,1638],[39,27,1568,1644],[45,37,1556,1649],
     [52,44,1547,1653],[60,51,1538,1657],[72,58,1531,1662],
-    [83,62,1526,1668],[95,63,1525,1671],[110,62,1528,1671],
-    [133,58,1534,1665],
+    [83,60,1526,1668],[95,61,1525,1671],[110,60,1528,1671],
+    [133,57,1534,1665],
 ],dtype=float)
 
 def hairline(a):
-    return 90+41*(1-np.cos(a))*.5+3.8*np.sin(a)**2+.7*np.sin(a*3)
+    return 82+55*(1-np.cos(a))*.5+3.1*np.sin(a)**2+.7*np.sin(a*3)
 
 def scalp(a,row):
     width,face,back=(spline(CROWN[:,column],row,CROWN[:,0]) for column in [1,2,3])
@@ -135,24 +169,36 @@ def bound_hair(mesh):
 
     rng=np.random.default_rng(123)
     travel=np.linspace(0,1,48)
-    for root in np.linspace(-np.pi,np.pi,43,endpoint=False):
+    for root in np.linspace(-np.pi,np.pi,51,endpoint=False):
         bend=.12*np.sin(root+.16)+rng.uniform(-.07,.07)
         a=root+bend*np.sin(np.pi*travel)+.21*travel**1.7
         row=(1-travel)*(hairline(a)-10)+travel*(34+rng.uniform(0,6))
         row+=1.5*np.sin(travel*12+2*root)*np.sin(np.pi*travel)
         spine,outward=scalp(a,row)
-        hair_ribbon(mesh,spine,outward,travel,rng.uniform(.0039,.0057),rng.uniform(.00120,.00225),
+        hair_ribbon(mesh,spine,outward,travel,rng.uniform(.0033,.0052),rng.uniform(.00092,.00188),
                     rng.uniform(.74,1.04),surface="Combed locks")
+    # Isolated silver fibres run across the darker locks and stop below the crown wrap.
+    travel=np.linspace(0,1,22)
+    for root in rng.uniform(-np.pi,np.pi,168):
+        start=rng.uniform(.08,.38)
+        progress=start+travel*rng.uniform(.32,.60)
+        a=root+.15*progress**1.4+.051*np.sin(3.1*progress+2*root)
+        row=(1-progress)*(hairline(a)-13)+progress*36
+        p,n=scalp(a,row)
+        p+=n*(.00145+.00066*np.sin(np.pi*travel))[...,None]
+        mesh.tube("Silver hair",p,(.000048+.000070*np.sin(np.pi*travel)**.75),4)
 
     # The broad forehead wrap follows the scalp; the upper and lower seams stay against cloth.
     a,v=np.meshgrid(np.linspace(-np.pi,np.pi,157),np.linspace(0,1,15))
-    row=hairline(a)-12.3+12.7*v+1.2*np.sin(a+.4)*v*(1-v)
+    row=hairline(a)-14.3+14.7*v+1.5*np.sin(a+.4)*v*(1-v)
     band,outward=scalp(a,row)
     band+=outward*(.0017+.00072*np.sin(np.pi*v))[...,None]
     uv=np.stack([a/TAU*3,v],-1)
     mesh.grid("Binding",band,uv,reverse=True)
     for row in [0,2,12,14]:
-        mesh.tube("Bound rim",band[row],.00058,6)
+        mesh.tube("Bound rim",band[row],.00068 if row in (0,14) else .00038,6)
+    # The front cloth overlaps in a short vertical seam above the brows.
+    mesh.tube("Bound rim",band[1:-1,76],.00039,5)
 
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,119),np.linspace(0,1,49))
     mesh.grid("Combed locks",knot_position(a,t),np.stack([a/TAU+.5,t],-1))
@@ -164,7 +210,7 @@ def bound_hair(mesh):
         normal=normalized((spine-[0,.265,-.042])/[.032**2,.030**2,.036**2])
         hair_ribbon(mesh,spine,normal,travel,.0035,.0013,.84,surface="Combed locks")
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,107),np.linspace(0,1,29))
-    pass_height=.10+.40*t+.018*np.sin(a+.7)
+    pass_height=.08+.46*t+.018*np.sin(a+.7)
     wrap=knot_position(a,pass_height)
     ridge=.0012+.00065*np.cos(8*np.pi*t+a)
     wrap+=np.stack([ridge*np.sin(a),np.zeros_like(t),ridge*np.cos(a)],-1)
@@ -204,6 +250,7 @@ def throat(mesh,study):
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,181),np.linspace(0,1,47))
     neck=throat_points(a,t)
     mesh.grid("Throat",neck,np.stack([a/TAU+.5,t],-1))
+    smooth_neck_seam(mesh,"Skin","Throat",neck[-1])
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,720),np.linspace(0,1,288))
     uv=face_uv(a,jaw_line(a))
     painted=np.array(Image.open(MODELS/"materials/meng_registered_skin.jpg"),dtype=float)
@@ -212,11 +259,13 @@ def throat(mesh,study):
     row=125+(.142-neck[:,:,1])/SCALE
     width=np.clip((245-row)*.88,4,38)
     front=sample(study,1159+np.clip(neck[:,:,0]/SCALE,-width,width),np.minimum(row,232))
-    profile=sample(study,1593-neck[:,:,2]/SCALE,np.minimum(row,223))
+    profile_x=np.clip(1573+.83*(1593-neck[:,:,2]/SCALE-1573),1546,1620)
+    profile_y=np.minimum(row,231-.44*(profile_x-1546)-3*np.sin(4*t+a))
+    profile=sample(study,profile_x,profile_y)
     profile_weight=soften((np.abs(a)-.51)/.81)
     source=front*(1-profile_weight[...,None])+profile*profile_weight[...,None]
     r,g,b=np.moveaxis(source,-1,0)
-    skin=.75*soften((g-b-5)/14)*soften((r-g-7)/16)*soften((r-56)/44)
+    skin=.78*soften((g-b-5)/14)*soften((r-g-7)/16)*soften((r-56)/44)
     shade=1-.12*np.exp(-((t-.75)/.22)**2)*np.maximum(np.cos(a),0)**2
     lower=shade[...,None]*np.array([138,100,80])*(1-skin[...,None])+source*skin[...,None]
     mix=soften((t-.86)/.14)[...,None]
@@ -224,33 +273,41 @@ def throat(mesh,study):
 
 def beard(mesh):
     rng=np.random.default_rng(79)
-    for i in range(308):
-        x=rng.uniform(-.027,.027)
-        relative=abs(x)/.027
-        row=rng.uniform(189.4,207.2)+3.6*relative**1.4
-        row=max(row,float(lip_bounds(x/SCALE)[3])+.15)
-        turn=x/(SCALE*contour(1,row))
+    for _ in range(920):
+        x=rng.uniform(-31,31)
+        edge=abs(x)/31
+        row=rng.uniform(189.1,207.7)+3.3*edge**1.5
+        row=max(row,float(lip_bounds(x)[3])+.22)
+        turn=x/contour(1,row)
         if abs(turn)>.94 or row>jaw_line(np.arcsin(turn))-1.5:
             continue
-        start=patch(x/SCALE,row,rng.uniform(.00045,.00230))
-        length=(.020+.030*(1-relative))*rng.uniform(.76,1.17)
-        length*=.30+.70*soften((row-189)/14)
-        swing=rng.uniform(-.004,.004)+.002
-        path=[start,start+[swing*.45,-length*.33,.0025],
-              start+[-.25*x+swing,-length*.72,.00055],
-              start+[-.55*x+swing,-length,-.006*(1-relative)]]
-        material="Silver beard" if i%5==0 else "Grey beard"
-        thickness=rng.uniform(.00013,.00025)
+        start=patch(x,row,rng.uniform(.00013,.00105))
+        length=(.014+.019*(1-edge**2))*rng.uniform(.71,1.22)
+        length*=.38+.62*soften((row-189)/14)
+        swing=rng.uniform(-.0043,.0043)
+        inflection=-.18*x*SCALE+rng.uniform(-.002,.002)
+        path=[start,start+[swing*.43,-length*.31,.0026],
+              start+[inflection+swing,-length*.69,.0012],
+              start+[inflection+.72*swing,-length,-.0038*(1-edge)]]
+        material="Silver beard" if rng.random()<.34 else "Grey beard"
+        thickness=rng.uniform(.000105,.000246)
         mesh.tube(material,path,thickness*np.array([1,.84,.55,.15]),5)
-    time=np.linspace(0,1,8)
+
+    # The ends of the moustache curl past the mouth corners into the fuller beard.
+    t=np.linspace(0,1,11)
     for sign in (-1,1):
-        for i in range(86):
-            spread=rng.uniform(5.6,22.0)
-            x=sign*(spread+rng.uniform(2.5,6.0)*time)
-            row=169.3+6.1*(spread/21)+rng.uniform(-1.8,3.3)+rng.uniform(3.4,10.2)*time
-            p=patch(x,row,.00045+.00115*np.sin(np.pi*time))
-            mesh.tube("Silver beard" if i%6==0 else "Grey beard",p,
-                      np.linspace(.00015,.000025,len(time)),4)
+        for _ in range(235):
+            spread=rng.uniform(4.3,26.1)
+            drift=rng.uniform(3.5,7.0)
+            outer=soften((spread-14)/12)
+            x=sign*(spread+drift*t-2.9*outer*t**3)
+            row=166.4+.022*spread**2+rng.uniform(-2.8,2.8)
+            row+=rng.uniform(3.2,8.1)*t+11.5*outer*t**1.55
+            lip_top=lip_bounds(x)[2]
+            row=np.where(np.abs(x)<22.,np.minimum(row,lip_top-.42),row)
+            p=patch(x,row,.00024+.0011*np.sin(np.pi*t)+.00052*outer*t)
+            material="Silver beard" if rng.random()<.36 else "Grey beard"
+            mesh.tube(material,p,np.linspace(rng.uniform(.00011,.00021),.000024,len(t)),4)
 
 MOUTH_HALF_WIDTH=23.
 
@@ -283,33 +340,35 @@ def build():
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,181),np.linspace(0,1,137))
     top=hairline(a)-1.0
     y=top+(jaw_line(a)-top)*t
+    y[-1]=jaw_line(a[-1])
     face=positions(a,y)
     uv=face_uv(a,y)
     x=face[:,:,0]/SCALE
     cut_face(m,"Skin",face,uv,a,y,x,APERTURES,additional_cuts=mouth_cut(a,x,y,MOUTH_HALF_WIDTH,lip_bounds))
     build_globes(m,patch,APERTURES,SCALE)
+    eye_rims(m)
     throat(m,study)
     ears(m,study)
     bound_hair(m)
     beard(m)
     export_mesh(MODELS/"meng_quay_registered_head.glb",m,{
-        "Skin":([1,1,1],"materials/meng_registered_skin.jpg",.85,None),
+        "Skin":([1,1,1],"materials/meng_registered_skin.jpg",.85,"materials/meng_skin_relief.jpg"),
         EYES:EYE_MATERIAL,
         "Throat":([1,1,1],"materials/meng_quay_throat.jpg",.88,None),
         "Ear":([1,1,1],"materials/meng_quay_ear.jpg",.87,None),
-        "Combed hair":([1,1,1],"materials/meng_quay_cap.jpg",.79,None),
-        "Combed locks":([1,1,1],"materials/meng_quay_hair_fibers.jpg",.63,None),
-        "Binding":([.110,.096,.081],"environment/grain_canvas.jpg",.92,None),
-        "Bound rim":([.15,.117,.093],"environment/grain_canvas.jpg",.93,None),
-        "Knot wrap":([.109,.139,.216],"environment/grain_canvas.jpg",.91,None),
-        "Silver hair":([.083,.077,.070],None,.78,None),
+        "Combed hair":([1,1,1],"materials/meng_quay_cap.jpg",.82,None),
+        "Combed locks":([1,1,1],"materials/meng_quay_hair_fibers.jpg",.73,None),
+        "Binding":([.130,.120,.111],"environment/grain_canvas.jpg",.92,None),
+        "Bound rim":([.182,.157,.136],"environment/grain_canvas.jpg",.93,None),
+        "Knot wrap":([.150,.181,.275],"environment/grain_canvas.jpg",.91,None),
+        "Silver hair":([.112,.106,.099],None,.80,None),
         "Dark temple hair":([.035,.028,.024],None,.84,None),
-        "Grey beard":([.052,.048,.041],None,.90,None),
-        "Silver beard":([.139,.129,.106],None,.91,None),
+        "Grey beard":([.071,.063,.051],None,.90,None),
+        "Silver beard":([.171,.154,.128],None,.91,None),
     })
-    build_lids(study,1159,.994,patch,APERTURES,MODELS,"meng_quay","meng",sample,image)
+    build_lids(study,1159,.994,patch,APERTURES,MODELS,"meng_quay","meng",sample,image,fit_globes=True)
     build_mouth(MODELS/"meng_quay_mouth.glb","materials/meng_registered_skin.jpg",MOUTH_HALF_WIDTH,
-                lip_bounds,project_lip,(1.05,7.1),(.00110,.00158))
+                lip_bounds,project_lip,(1.05,7.1),(.00086,.00126))
 
 if __name__=="__main__":
     build()
