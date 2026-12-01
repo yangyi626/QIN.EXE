@@ -7,9 +7,11 @@ var world_view: SubViewport
 var board: TransformationBoard
 const FieldObservation := preload("res://scripts/ui/field_observation.gd")
 var observation: FieldObservation
-var court_room: InvestigationWalk
+var court_room: FieldInvestigationView
 var court_room_region:=""
+var court_room_place:=""
 var court_room_line:=""
+var expedition_stages: Dictionary={}
 var world_image: TextureRect
 var world_container: Control
 var selected_site:=""
@@ -32,11 +34,14 @@ var world_origin:=Vector2.ZERO
 var last_large_subtitles:=false
 const WORLD_RECT:=Rect2(24,222,988,446)
 const COURT_ART:="res://assets/transformation/court.jpg"
+const WEST_COURT_PLACES:={"grain":"grain","road":"road","trade":"road","receipt":"grain"}
 const CAP_NAMES={"verified_supply":"可信签收网","cavalry":"归附骑兵","patrol_network":"边地巡防","trade_network":"互市航运网","clean_water":"清水转运制","civil_review":"具名地方复核","alliance_network":"地方盟约网","ocean_network":"跨洋补给网","human_governance":"人类守望链","machine_governance":"终端执行网"}
 const OP_GOALS={"west":"送达至少210份粮，并保住护送队伍。","steppe":"三夜至少截住两次夜袭，保住70份补给。","markets":"在900钱预算内，让对方接受至少70份真实可运的补给合同。","monsoon":"运行四日，让发热人数降到14人以下，保有可饮水。","europe":"让三方中至少两方愿意签署能兑现的约。","americas":"船队抵达5格外的新洲，货物不少于65份，淡水不断。","paradox":"实际运行三轮警报，验证执行与撤回到底归谁。"}
 
 func _ready() -> void:
  core=TransformationCampaign.new()
+ var expedition: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/expedition_play.json"))
+ expedition_stages=expedition["chapters"]
  super._ready()
  for node in [title_group,map_group,stage_group,ending_group]:node.hide()
  shell=group(canvas)
@@ -212,7 +217,8 @@ func show_capabilities() -> void:
 
 func show_court() -> void:
  mode="court";clear_shell();var chapter:=core.chapter();var phase: String=view["phase"]
- show_court_stage(chapter["id"],phase)
+ var line: Dictionary=view["dialogue"][-1]if not view["dialogue"].is_empty()else chapter["opening"]
+ show_court_stage(chapter,phase,line)
  panel_at(shell,Vector2.ZERO,Vector2(1440,100),Color("#0b161a"))
  paragraph(chapter["time"]+" / "+chapter["region"],Vector2(28,15),Vector2(1030,25),16,JADE)
  paragraph(TransformationOperation.TITLES[chapter["id"]],Vector2(26,48),Vector2(1040,49),29,GOLD)
@@ -222,18 +228,12 @@ func show_court() -> void:
  paragraph("朕要改变的事",Vector2(1040,120),Vector2(365,28),17,GOLD)
  paragraph(OP_GOALS[chapter["id"]],Vector2(1040,158),Vector2(365,76),21,JADE)
  panel_at(shell,Vector2(27,675),Vector2(1386,62),Color(.025,.045,.05,.96))
- var line: Dictionary=view["dialogue"][-1]if not view["dialogue"].is_empty()else chapter["opening"]
  paragraph(data["characters"].get(line["actor"],{}).get("name",line["actor"]),Vector2(43,686),Vector2(155,28),19,GOLD)
  var speech:=ScrollContainer.new();speech.position=Vector2(208,681);speech.size=Vector2(1180,49);speech.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;shell.add_child(speech)
  var spoken:=text_at(speech,line["text"],Vector2.ZERO,Vector2(1150,0),25 if preference_panel.large_subtitles else 20);spoken.custom_minimum_size.x=1150
  play_line(line)
  if is_instance_valid(court_room):
-  var key: String=line["actor"]+"|"+line["text"]
-  if key!=court_room_line:
-   court_room_line=key
-   court_room.respond(line)
-  var walk:=button(shell,"court_walk",court_room.next_label(),Vector2(802,616),Vector2(193,39),walk_court)
-  walk.disabled=court_room.travelling
+  build_court_navigation()
  if phase in ["intro","reversal"]:
   paragraph(chapter_cause(chapter["id"])if phase=="intro"else"当事人的回答已留下。原件和实际部署，仍然需要你亲自核对。",Vector2(1040,279),Vector2(365,232),21)
   button(shell,"continue_court","开始御前质询 →"if phase=="intro"else"继续追问与决断 →",Vector2(1036,547),Vector2(374,67),func():if phase=="intro":perform(core.finish_intro())
@@ -242,7 +242,7 @@ func show_court() -> void:
   return
  for i in range(chapter["questions"].size()):
   var q: Dictionary=chapter["questions"][i];var qid: String=q["id"]
-  var b:=button(shell,"question:"+qid,("再问 · "if qid in view["asked"]else"")+q["label"],Vector2(1036,249+i*62),Vector2(374,54),func():perform(core.ask(qid,int(view["revision"]))))
+  var b:=button(shell,"question:"+qid,("再问 · "if qid in view["asked"]else"")+q["label"],Vector2(1036,249+i*62),Vector2(374,54),func():ask_court(qid))
   b.add_theme_font_size_override("font_size",16)
   for required in q.get("requires",[]):
    if required not in view["known"]:b.disabled=true
@@ -261,23 +261,32 @@ func show_court() -> void:
  button(shell,"decree","展诏 · 选择要兑现的办法 →",Vector2(945,750),Vector2(466,48),open_decree,true)
  if chapter["id"]=="paradox":button(shell,"council","听在场名臣议权",Vector2(1036,638),Vector2(374,33),open_council)
 
-func show_court_stage(region: String,phase: String) -> void:
- if phase in ["audience","reversal"] and region in ["markets","paradox"]:
+func ask_court(id: String) -> void:
+ var previous_cue:=court_room_line
+ var previous_voice:=line_signature
+ court_room_line=""
+ line_signature=""
+ var result:=core.ask(id,int(view["revision"]))
+ if not result.get("ok",false):
+  court_room_line=previous_cue
+  line_signature=previous_voice
+ perform(result)
+
+func show_court_stage(chapter: Dictionary,phase: String,line: Dictionary) -> void:
+ var region: String=chapter["id"]
+ if phase in ["audience","reversal"]:
   if is_instance_valid(court_movie):court_movie.hide()
-  if is_instance_valid(court_room) and court_room_region==region:return
-  release_court_room()
-  if region=="markets":
-   court_room=MerchantGuildView.new()
-  else:
-   var council:=ParadoxCourtView.new()
-   council.truth_secured=bool(view["flags"].get("truth_key",false))
-   court_room=council
-  court_room_region=region
-  court_room.position=Vector2(0,100)
-  court_room.size=Vector2(1010,568)
-  court_room.z_index=7
-  canvas.add_child(court_room)
-  court_room.station_changed.connect(refresh_court_walk)
+  var cue:=court_cue(chapter,phase,line)
+  var key: String=cue["actor"]+"|"+cue.get("question_id","")+"|"+cue["text"]
+  var fresh:=region!=court_room_region or key!=court_room_line
+  var place:=court_room_place if region==court_room_region else "command" if region=="west" else "site"
+  if fresh and region=="west":
+   if phase=="reversal":place="command"
+   else:place=WEST_COURT_PLACES.get(cue.get("question_id",""),place)
+  activate_court_room(region,place)
+  if fresh:
+   court_room_line=key
+   court_room.stage_cue(cue,preference_panel.reduced_motion)
   return
  release_court_room()
  if not is_instance_valid(court_movie):
@@ -288,6 +297,79 @@ func show_court_stage(region: String,phase: String) -> void:
  if court_movie_region!=region or court_movie.clip.is_empty() and not clip.is_empty():
   court_movie_region=region;court_movie.open(clip,current_court())
 
+func court_cue(chapter: Dictionary,phase: String,line: Dictionary) -> Dictionary:
+ var cue:=line.duplicate()
+ if not cue.has("question_id"):
+  # Old saves retain the question and answer text without the authored identifier.
+  for question in chapter["questions"]:
+   if line["actor"]==question["actor"] and line["text"]==question["text"]:
+    cue["question_id"]=question["id"]
+    break
+ if chapter["id"]=="west" and phase=="reversal":
+  var record: Array=view.get("court_memory",[])
+  var approach: String=record[-1].get("approach","firm") if not record.is_empty() else "firm"
+  cue["art"]={"private":"zhao_trusted","public":"zhao_confess","firm":"zhao_exposed"}.get(approach,"zhao_confess")
+ return cue
+
+func activate_court_room(region: String,place: String) -> void:
+ if is_instance_valid(court_room) and court_room_region==region and court_room_place==place:return
+ var previous_line:=court_room_line if region==court_room_region else ""
+ release_court_room()
+ var definition: Dictionary=expedition_stages[region]
+ match region:
+  "west":
+   match place:
+    "grain":court_room=GrainStoreView.new()
+    "road":
+     var road:=WestRoadView.new()
+     road.chapter=definition
+     court_room=road
+    _:
+     var tent:=CommandTentView.new()
+     if view["reversal"]:tent.recall_response(court_cue(core.chapter(),"reversal",core.chapter()["reversal"])["art"])
+     court_room=tent
+  "steppe":court_room=SteppeWatchView.new()
+  "markets":court_room=MerchantGuildView.new()
+  "monsoon":
+   var infirmary:=MonsoonInfirmaryView.new()
+   infirmary.chapter=definition
+   court_room=infirmary
+  "europe":court_room=RomanCouncilView.new()
+  "americas":
+   var landing:=HarborLandingView.new()
+   landing.chapter=definition
+   court_room=landing
+  "paradox":
+   var council:=ParadoxCourtView.new()
+   council.truth_secured=bool(view["flags"].get("truth_key",false))
+   court_room=council
+ court_room_region=region
+ court_room_place=place
+ court_room_line=previous_line
+ court_room.position=Vector2(0,100)
+ court_room.size=Vector2(1010,568)
+ court_room.z_index=7
+ canvas.add_child(court_room)
+ court_room.station_changed.connect(refresh_court_walk)
+
+func build_court_navigation() -> void:
+ if court_room_region=="west":
+  var places: Array=expedition_stages["west"]["scenes"]
+  for i in range(places.size()):
+   var place: String=places[i]["id"]
+   button(shell,"court_place:"+place,places[i]["name"],Vector2(25+i*153,616),Vector2(143,39),
+    func():activate_court_room("west",place);show_court(),place==court_room_place)
+ var next:=court_room.next_label()
+ if not next.is_empty():
+  var walk:=button(shell,"court_walk",next,Vector2(802,616),Vector2(193,39),walk_court)
+  walk.disabled=court_room.is_walking()
+ if court_room is SteppeWatchView:
+  var camp:=court_room as SteppeWatchView
+  var scout:=button(shell,"court_scout","走近营外守骑",Vector2(598,616),Vector2(193,39),func():
+   camp.stop_court_cue()
+   camp.approach_scout(preference_panel.reduced_motion))
+  scout.visible=camp.station==0 and not camp.travelling
+
 func release_court_room() -> void:
  if not is_instance_valid(court_room):return
  court_room.hide()
@@ -295,19 +377,23 @@ func release_court_room() -> void:
  court_room.queue_free()
  court_room=null
  court_room_region=""
+ court_room_place=""
  court_room_line=""
 
 func walk_court() -> void:
  if not is_instance_valid(court_room):return
- court_room.voice_age=court_room.voice_duration
- court_room.speaking_camera=false
+ court_room.stop_court_cue()
  court_room.walk_next(preference_panel.reduced_motion)
 
 func refresh_court_walk() -> void:
  var walk:=shell.get_node_or_null("court_walk") as Button
  if is_instance_valid(walk) and is_instance_valid(court_room):
   walk.text=court_room.next_label()
-  walk.disabled=court_room.travelling
+  walk.disabled=court_room.is_walking()
+ var scout:=shell.get_node_or_null("court_scout") as Button
+ if is_instance_valid(scout) and court_room is SteppeWatchView:
+  var camp:=court_room as SteppeWatchView
+  scout.visible=camp.station==0 and not camp.travelling
 
 func chapter_cause(id: String) -> String:
  return {"west":"统一六国以后，秦的征发体系走到陌生的远路。赵明凭旧图催军，实收簿却只有132份。先问清差额，再让粮抵达。","steppe":"西域粮路已经留下可靠签收。下一段经过草原，粮车的位置清楚了，夜里谁来袭、谁肯示警，仍要你决定怎样守。","markets":"守住边地以后，军队走到港口。秦的护航与签收有了价值，商人的船、仓与风险也是真实的。怎样让双方肯履约？","monsoon":"商路让补给穿过海港，也让人群和疫水连在一起。现在要把运输能力变成清水与隔离，才能为更远航程留下船和人。","europe":"清水和商运让驻军能够久留。可是长久的秩序要靠各方愿意执行的约；三方利益不同，刀兵无法替你写出共同承诺。","americas":"商路、清水与共同守望已经建立。现在把这些优势装上同一艘船：风带、载重与淡水会共同决定能否抵达新洲。","paradox":"天下网络已由你亲手建起。青铜台上的光纹，是2076要接管的权限链。它确实更快；最后要验证的是，人是否仍能叫停。"}.get(id,"")
@@ -330,6 +416,11 @@ func apply_preferences() -> void:
   last_large_subtitles=preference_panel.large_subtitles
   if not view.is_empty():render()
 func open_proof(id: String) -> void:
+ if is_instance_valid(court_room) and court_room_region=="west":
+  var place: String=WEST_COURT_PLACES.get(id,court_room_place)
+  if place!=court_room_place:
+   activate_court_room("west",place)
+   show_court()
  modal_payload=id;show_modal("proof");var proof: Dictionary=core.chapter()["evidence"][id]
  panel_at(modal_panel,Vector2(115,145),Vector2(1210,536),Color("#d5c19b"))
  text_at(modal_panel,proof["title"],Vector2(151,174),Vector2(1127,62),32,Color("#342b21"))
@@ -625,8 +716,7 @@ func _process(delta: float) -> void:
   if mode!="court":
    release_court_room()
   else:
-   var speaking:=court_room.actor_shots.has(court_room.speaker) and court_room.voice_age<court_room.voice_duration and not preference_panel.reduced_motion
-   court_room.update_room(delta,modal.is_empty() and not paused,not preference_panel.reduced_motion,speaking)
+   court_room.play_court(delta,modal.is_empty() and not paused,not preference_panel.reduced_motion)
  if is_instance_valid(court_movie):
   court_movie.visible=mode=="court" and not is_instance_valid(court_room)
   court_movie.is_paused=paused or preference_panel.reduced_motion or not court_movie.visible

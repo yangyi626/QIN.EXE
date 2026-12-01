@@ -5,6 +5,8 @@ const EYE := Vector3(-1.08,1.22,-4.42)
 const FOCUS := Vector3(.11,-.22,1.8)
 const CREEK_EYE := Vector3(-1.55,-1.28,-2.95)
 const CREEK_FOCUS := Vector3(.04,-.36,1.84)
+const ROAD_REPORT := Vector3(.29,.77,-.425)
+const TRADE_MAP := Vector3(-.27,.745,-.429)
 var below_bridge := false
 var chapter: Dictionary
 var board: TerrainBoard
@@ -23,6 +25,14 @@ func build_scene() -> void:
 	camera.far=board.camera.far
 	view_3d.add_child(camera)
 	camera.current=true
+	var route_map:=MeshInstance3D.new()
+	route_map.mesh=FieldAssets.mesh("yumen_trade_chart")
+	route_map.transform=YumenPass.survey_cart_pose().translated_local(TRADE_MAP)
+	view_3d.add_child(route_map)
+	for id in ["road","trade"]:
+		var focus:=YumenPass.cart_point(ROAD_REPORT if id=="road" else TRADE_MAP)
+		var lens_offset:=YumenPass.survey_cart_pose().basis*Vector3(.035,.16,-.59)
+		proof_views[id]=[focus+lens_offset,focus,43.]
 
 func set_repaired(value: bool) -> void:
 	if repaired==value:return
@@ -60,9 +70,17 @@ func refresh_reflection() -> void:
 	board.reflect_stream(camera,YumenPass.water_level(YumenPass.SITES.bridge.y))
 
 func point_at(id: String) -> Vector3:
-	if id=="road":return YumenPass.cart_point(Vector3(.29,.81,-.41))
+	if id=="road":return YumenPass.cart_point(ROAD_REPORT)
 	if id=="trade":return YumenPass.surface_at(YumenPass.TRADER)+Vector3.UP*.46
 	return board.node_position("bridge")+Vector3(-.73,.14,-.34).rotated(Vector3.UP,YumenPass.BRIDGE_ANGLE)
+
+func next_label() -> String:
+	return "回桥头核查" if below_bridge else "沿溪看桥底"
+
+func walk_next(_reduce_motion: bool) -> void:
+	set_below_bridge(not below_bridge)
+	view_3d.render_target_update_mode=SubViewport.UPDATE_ONCE
+	station_changed.emit()
 
 func inspect_bridge(parent: Control,rect: Rect2) -> void:
 	var center:=board.node_position("bridge")

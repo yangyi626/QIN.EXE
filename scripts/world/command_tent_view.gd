@@ -102,6 +102,10 @@ func respond(cue: Dictionary) -> void:
 	if answering:
 		recall_response(str(cue.get("art","")).get_file().get_basename())
 
+func stage_cue(cue: Dictionary,reduced_motion: bool) -> void:
+	super.stage_cue(cue,reduced_motion)
+	voicing=answering
+
 func recall_response(portrait: String) -> void:
 	match portrait:
 		"zhao_trusted":target_composure=1.0

@@ -27,6 +27,28 @@ func build_scene() -> void:
 	camera.far=48.0
 	view_3d.add_child(camera)
 	camera.current=true
+	for id in ["voting","charter"]:
+		var focus:=point_at(id)
+		var offset:=Vector3(.15,.31,.46) if id=="voting" else Vector3(.08,.41,.31)
+		proof_views[id]=[focus+offset,focus,40.]
+
+func proof_closeup(id: String,annotation: bool) -> Array:
+	if id!="letters":return super.proof_closeup(id,annotation)
+	var focus:=point_at(id)
+	return [focus+Vector3(-.095,.36,.27),focus,37.]
+
+func stage_cue(cue: Dictionary,reduced_motion: bool) -> void:
+	super.stage_cue(cue,reduced_motion)
+	var question: String=cue.get("question_id","")
+	if question in ["letters","voting","charter"]:
+		set_desk(question=="letters",reduced_motion)
+
+func next_label() -> String:
+	return "回议约厅" if at_desk else "走近递信案"
+
+func walk_next(reduce_motion: bool) -> void:
+	set_desk(not at_desk,reduce_motion)
+	station_changed.emit()
 
 func build_lights() -> void:
 	var world:=WorldEnvironment.new()

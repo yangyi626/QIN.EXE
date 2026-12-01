@@ -10,6 +10,32 @@ func button(id: String) -> Button:
  for b in game.controls:
   if is_instance_valid(b) and b.is_visible_in_tree() and b.get_meta("action_id","")==id:return b
  return null
+
+func verify_original(question: String,id: String) -> void:
+ button("question:"+question).pressed.emit()
+ await process_frame
+ var room:=game.court_room
+ button("proof:"+id).pressed.emit()
+ await process_frame
+ var inset:=game.modal_panel.find_children("*","SubViewport",true,false)
+ check(inset.size()==1 and inset[0].world_3d==room.view_3d.find_world_3d(),"the "+id+" original is framed inside its own investigation room")
+ button("accept_proof").pressed.emit()
+ await process_frame
+ check(game.court_room==room and id in game.view["known"],"filing "+id+" retains the room and records the original")
+
+func finish_operation(campaign: TransformationCampaign,options: Array) -> void:
+ campaign.propose("steady")
+ var draft: Dictionary=campaign.state["draft"]
+ campaign.confirm(draft["id"],draft["revision"])
+ campaign.act("inspect",campaign.operation().sites()[0])
+ for option in options:campaign.act("configure",option)
+ campaign.act("launch")
+ for turn in range(10):
+  if campaign.operation().state["status"]!="running":break
+  campaign.act("advance")
+ check(campaign.operation().state["status"]=="won","operation can still be completed after its live investigation")
+ campaign.return_to_map()
+
 func run() -> void:
  game=load("res://scenes/imperial_transformation.tscn").instantiate();root.add_child(game);await process_frame
  game.get_node("/root/GameConnection").set_online(false)
@@ -21,7 +47,20 @@ func run() -> void:
  check(game.opening_page==2 and game.saved["presentation"]["opening_page"]==2,"background progress is saved separately from actual army orders")
  button("opening_enter").pressed.emit();await process_frame
  check(game.mode=="court" and game.saved["presentation"]["mode"]=="court","entering actual court does not resume stale opening presentation")
- button("continue_court").pressed.emit();game.open_decree();await process_frame
+ button("continue_court").pressed.emit()
+ check(game.court_room is CommandTentView,"the first audience starts in Zhao's physical command tent")
+ await verify_original("grain","receipt")
+ check(game.court_room is GrainStoreView,"asking about the shortage takes the player to the receiving ledger")
+ var legacy:=game.core.export_save()
+ legacy["dialogue"][-1].erase("question_id")
+ game.show_title()
+ game.saved=legacy
+ game.resume_game()
+ check(game.court_room is GrainStoreView and "receipt" in game.view["known"],"saves predating the question identifier recover the physical investigation")
+ var saved_before_walk:=game.core.export_save()
+ button("court_place:road").pressed.emit();button("court_walk").pressed.emit()
+ check((game.court_room as WestRoadView).below_bridge and game.core.export_save()==saved_before_walk,"the creek view uses the actual Yumen crossing and does not affect chapter progress")
+ game.open_decree();await process_frame
  check(button("seal")!=null and game.modal=="decree","new shell exposes the real authored decree review")
  game.review_decree();await process_frame
  check(game.decree_reviewed() and button("seal").text.contains("按住"),"reviewed decree redraws into actual hold-to-seal rather than a stale review button")
@@ -61,7 +100,10 @@ func run() -> void:
  check(button("camp:zhangqian")!=null or button("adviser:zhangqian")!=null,"authored first recruit is exposed in the shared camp adapter")
  game.close_modal()
  var campaign:=game.core as TransformationCampaign
- game.begin_chapter(1);campaign.finish_intro();campaign.propose("steady")
+ game.begin_chapter(1);campaign.finish_intro()
+ await verify_original("families","hostages")
+ check(game.court_room is SteppeWatchView and game.court_room.showing_tally,"Ule's family question uses the existing tally staging")
+ campaign.propose("steady")
  var second:Dictionary=campaign.state["draft"]
  campaign.confirm(second["id"],second["revision"])
  campaign.act("inspect","north")
@@ -79,5 +121,20 @@ func run() -> void:
  check(readers.size()==1 and readers[0].world_3d==guild.view_3d.find_world_3d(),"the authored ledger opens a camera in the original physical room")
  button("accept_proof").pressed.emit();await process_frame
  check("ledger" in game.view["known"] and game.court_room==guild and not is_instance_valid(readers[0]),"accepting the proof records it and releases the inset")
+ finish_operation(campaign,["port:alternate","price:4","volume:70","escort:yes"])
+ game.begin_chapter(3);button("continue_court").pressed.emit()
+ await verify_original("water","water")
+ check(game.court_room is MonsoonInfirmaryView and game.court_room.demonstrating,"the infirmary uses its real sample demonstration")
+ finish_operation(campaign,["source:upstream","drain:downstream","isolate:yes"])
+ game.begin_chapter(4);button("continue_court").pressed.emit()
+ await verify_original("letters","letters")
+ check(game.court_room is RomanCouncilView and game.court_room.at_desk,"the question reframes the moving letter at its handover desk")
+ button("court_walk").pressed.emit()
+ button("question:letters").pressed.emit()
+ check((game.court_room as RomanCouncilView).at_desk,"asking the same question again returns to the letter handover after walking away")
+ finish_operation(campaign,["autonomy:yes","trade:yes","review:yes","garrison:no"])
+ game.begin_chapter(5);button("continue_court").pressed.emit()
+ await verify_original("soundings","soundings")
+ check(game.court_room is HarborLandingView and game.court_room.at_pilot,"the navigator presents the log at the original wharf")
  game.show_title();game.queue_free();await create_timer(1).timeout
  print("Transformation UI acceptance: %d passed, %d failed"%[passed,failed]);quit(0 if failed==0 else 1)

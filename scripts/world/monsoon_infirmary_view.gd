@@ -32,6 +32,15 @@ func build_scene() -> void:
 	bounce.light_energy=.27
 	bounce.light_color=Color("#f2e2c9")
 	view_3d.add_child(bounce)
+	var water:=point_at("water")
+	var register:=MonsoonValley.on_veranda(-1.069,.301,.426)
+	var ships:=point_at("ships")
+	var covenant:=point_at("covenant")
+	proof_views={
+		"water":[MonsoonValley.on_veranda(-1.16,.85,.93),water.lerp(register,.5),41.],
+		"ships":[ships+Vector3(.11,.38,.24).rotated(Vector3.UP,MonsoonValley.HOUSE_ANGLE),ships,39.],
+		"covenant":[covenant+Vector3(.08,.43,.23).rotated(Vector3.UP,MonsoonValley.HOUSE_ANGLE),covenant,38.]
+	}
 
 func aim() -> void:
 	var target: Vector3 = VIEWS[viewpoint][1]
@@ -56,6 +65,11 @@ func set_viewpoint(index: int) -> void:
 
 func next_label() -> String:
 	return VIEWS[(viewpoint+1)%VIEWS.size()][2]
+
+func walk_next(_reduce_motion: bool) -> void:
+	stop_court_cue()
+	set_viewpoint((viewpoint+1)%VIEWS.size())
+	station_changed.emit()
 
 func project_points() -> void:
 	super.project_points()

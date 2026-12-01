@@ -5,6 +5,7 @@ const FIRE := Vector3(-1.717,0,.810)
 const REGISTER := Vector3(.549,.785,2.210)
 const CORD := Vector3(.078,.80,1.850)
 const TRACK := Vector3(-.73,-.018,.53)
+const TRACK_RUBBING := Vector3(-.40,.006,.61)
 const TALLY_REST := Vector3(-.146,1.12,.237)
 const TALLY_HELD := Vector3(-.155,1.61,.185)
 const PORTRAIT_SHOT := [Vector3(1.70,1.29,.78),Vector3(2.18,1.06,.075)]
@@ -22,6 +23,7 @@ var showing_tally := false
 
 func build_scene() -> void:
 	model("steppe_hoof_field")
+	model("steppe_track_rubbing",TRACK_RUBBING,.27)
 	var watershed := model("steppe_winter_divide")
 	watershed.scale = Vector3(.80, .14, .80)
 	SteppeCamp.dress_divide(watershed)
@@ -115,7 +117,7 @@ func build_scene() -> void:
 	stations.append({"label":"走近营外守骑", "eye":nearest.to_global(Vector3(.89,1.70,-.59)),
 		"focus":nearest.to_global(Vector3(.08,1.647,-.028))})
 	proof_views={
-		"tracks":[Vector3(-.27,.48,1.07),TRACK,44],
+		"tracks":[Vector3(-.41,.58,1.02),TRACK_RUBBING+Vector3(-.035,0,0),47],
 		"hostages":[REGISTER+Vector3(.13,.47,.29),REGISTER,42],
 		"signal":[CORD+Vector3(-.21,.41,.39),CORD,43]
 	}

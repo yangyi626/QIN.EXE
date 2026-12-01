@@ -33,6 +33,8 @@ func build_scene() -> void:
 	camera.far=21
 	view_3d.add_child(camera)
 	camera.current=true
+	var receipt: Vector3=POINTS.receipt
+	proof_views={"receipt":[receipt+Vector3(.11,.70,.39),receipt,43.]}
 
 func build_lights() -> void:
 	var world:=WorldEnvironment.new()

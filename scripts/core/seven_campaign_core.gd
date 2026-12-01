@@ -80,7 +80,7 @@ func ask(id: String,revision: int=-1) -> Dictionary:
 		if id not in state["asked"]:state["asked"].append(id)
 		for proof in question.get("reveals",[]):
 			if proof not in state["offered"]:state["offered"].append(proof)
-		state["dialogue"]=[{"actor":"emperor","text":question["label"]},{"actor":question["actor"],"text":question["text"]}]
+		state["dialogue"]=[{"actor":"emperor","text":question["label"]},{"actor":question["actor"],"text":question["text"],"question_id":id}]
 		_invalidate_draft()
 		_emit()
 		return {"ok":true,"offered":question.get("reveals",[])}

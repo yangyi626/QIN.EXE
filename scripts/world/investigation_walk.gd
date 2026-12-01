@@ -1,10 +1,7 @@
 class_name InvestigationWalk
 extends FieldInvestigationView
 ## Survey positions, approach paths and evidence cameras live in the same metre-scale set.
-signal station_changed
 var stations: Array[Dictionary]=[]
-var proof_views: Dictionary={}
-var proof_details: Dictionary={}
 var actor_shots: Dictionary={}
 var speaking_camera:=false
 var station:=0
@@ -53,6 +50,20 @@ func next_label() -> String:
 func walk_next(reduce_motion: bool) -> void:
 	var dest := next_station()
 	walk_to(dest, stations[dest].get("via", []), reduce_motion)
+
+func is_walking() -> bool:
+	return travelling
+
+func stage_cue(cue: Dictionary,_reduced_motion: bool) -> void:
+	respond(cue)
+
+func stop_court_cue() -> void:
+	voice_age=voice_duration
+	speaking_camera=false
+
+func play_court(delta: float,active: bool,motion: bool) -> void:
+	var speaking:=motion and actor_shots.has(speaker) and voice_age<voice_duration
+	update_room(delta,active,motion,speaking)
 
 func walk_to(dest: int, via: Array, reduce_motion: bool) -> void:
 	if travelling:return
@@ -124,12 +135,6 @@ func face_pose(talking: bool,yaw_head: float,pitch_head: float) -> void:
 		(witness.joints[id] as MeshInstance3D).set_blend_shape_value(0,blink)
 	var articulation:=clampf(.37+.35*sin(12.7*voice_age)+.25*sin(20.6*voice_age),0,1) if talking and voice_age<voice_duration else 0.0
 	(witness.joints["Mouth"] as MeshInstance3D).set_blend_shape_value(0,articulation)
-
-func show_proof_object(id: String,parent: Control,annotation: bool=false,rect:=Rect2(995,219,370,363)) -> bool:
-	if not proof_views.has(id):return false
-	var shot: Array=proof_details.get(id,proof_views[id]) if annotation else proof_views[id]
-	still_view(parent,rect,shot[0],shot[1],shot[2])
-	return true
 
 func update_room(delta: float,active: bool,motion: bool,speaking: bool) -> void:
 	if active and speaking_camera!=speaking:

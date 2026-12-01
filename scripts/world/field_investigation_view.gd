@@ -1,6 +1,7 @@
 class_name FieldInvestigationView
 extends TextureRect
 ## A persistent location with camera-projected evidence and shared pause/touch controls.
+signal station_changed
 var view_3d: SubViewport
 var camera: Camera3D
 var yaw:=0.0
@@ -8,6 +9,9 @@ var can_look:=true
 var dragging:=false
 var touch_index:=-1
 var pins: Array[Dictionary]=[]
+var proof_views: Dictionary={}
+var proof_details: Dictionary={}
+var court_voice_left:=0.0
 
 func _ready() -> void:
 	expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -25,6 +29,29 @@ func _ready() -> void:
 
 func build_scene() -> void:
 	pass
+
+func respond(_cue: Dictionary) -> void:
+	pass
+
+func stage_cue(cue: Dictionary,_reduced_motion: bool) -> void:
+	respond(cue)
+	court_voice_left=clampf(str(cue.get("text","")).length()/7.5,1.2,15.0)
+
+func stop_court_cue() -> void:
+	court_voice_left=0.0
+
+func play_court(delta: float,active: bool,motion: bool) -> void:
+	update_room(delta,active,motion,court_voice_left>0.0)
+	if active:court_voice_left=maxf(0.0,court_voice_left-delta)
+
+func next_label() -> String:
+	return ""
+
+func walk_next(_reduce_motion: bool) -> void:
+	pass
+
+func is_walking() -> bool:
+	return false
 
 func bind_point(id: String,button: Button,caption: Label,leader: Line2D,offset: Vector2) -> void:
 	pins.append({"id":id,"button":button,"caption":caption,"leader":leader,"offset":offset})
@@ -80,6 +107,15 @@ func update_room(delta: float,active: bool,motion: bool,speaking: bool) -> void:
 
 func animate_scene(_delta: float,_speaking: bool) -> void:
 	pass
+
+func proof_closeup(id: String,annotation: bool) -> Array:
+	return proof_details.get(id,proof_views.get(id,[])) if annotation else proof_views.get(id,[])
+
+func show_proof_object(id: String,parent: Control,annotation: bool=false,rect:=Rect2(995,219,370,363)) -> bool:
+	var shot:=proof_closeup(id,annotation)
+	if shot.is_empty():return false
+	still_view(parent,rect,shot[0],shot[1],shot[2])
+	return true
 
 func still_view(parent: Control,rect: Rect2,eye: Vector3,focus: Vector3,field_of_view: float) -> void:
 	var picture:=TextureRect.new()

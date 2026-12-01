@@ -30,6 +30,30 @@ func build_scene() -> void:
 	camera.far=board.camera.far
 	view_3d.add_child(camera)
 	camera.current=true
+	for id in ["city_terms","route"]:
+		var focus:=point_at(id)
+		var offset:=HarborCoast.wharf_point(Vector3(.10,.39,.27))-HarborCoast.INNER
+		proof_views[id]=[focus+offset,focus,39.]
+
+func proof_closeup(id: String,annotation: bool) -> Array:
+	if id!="soundings":return super.proof_closeup(id,annotation)
+	var navigator:=board.harbor.navigator
+	var focus:=navigator.sheet_center()
+	return [focus+navigator.global_basis*Vector3(.03,.32,.42),focus,38.]
+
+func stage_cue(cue: Dictionary,reduced_motion: bool) -> void:
+	super.stage_cue(cue,reduced_motion)
+	voicing=cue.get("actor","")=="navigator"
+	var question: String=cue.get("question_id","")
+	if question in ["soundings","city_terms","route"]:
+		set_pilot(question=="soundings",reduced_motion)
+
+func next_label() -> String:
+	return "回海图案" if at_pilot else "走近远洋校尉"
+
+func walk_next(reduce_motion: bool) -> void:
+	set_pilot(not at_pilot,reduce_motion)
+	station_changed.emit()
 
 func aim() -> void:
 	var focus:=HarborNavigator.STATION+Vector3(.02,1.31,.11) if at_pilot else FOCUS
