@@ -128,10 +128,13 @@ def swept_hair(mesh, study):
     outward=normalized(skull-[0,.116,-.020])
     flow=strand_flow(a,t)
     wave=(.5+.5*np.sin(flow))**2
-    raised=(.0027+.0036*wave+.0007*np.cos(3*flow))*soften(t/.13)
+    raised=(.0041+.0048*wave+.0010*np.cos(3*flow))*soften(t/.13)
     raised*=.25+.75*soften((1-t)/.18)
     shell=skull+outward*(raised-.00065)[...,None]
-    mesh.grid("Swept hair",shell,np.stack([a/TAU+.5,t],-1))
+    shell[:,:,1]+=.007*soften(t/.47)
+    uv=np.stack([a/TAU+.5,t],-1)
+    mesh.grid("Swept hair",shell,uv)
+    mesh.face("Swept hair",shell[-1,:-1],[0,1,0],uv=uv[-1,:-1])
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,1232),np.linspace(0,1,650))
     edge=hairline(a)
     y=edge+(9-edge)*t
@@ -161,19 +164,41 @@ def hair_knot(mesh):
 
 def neck(mesh):
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,99),np.linspace(0,1,37))
-    y=-.112+.172*t
+    y=-.134+.194*t
     c=np.cos(a)
-    neck_width=np.interp(t,[0,.24,.53,.75,1],[.069,.066,.055,.051,.069])
-    front=np.interp(t,[0,.24,.53,.75,1],[.053,.048,.034,.034,.043])
-    back=np.interp(t,[0,.24,.53,.75,1],[.055,.068,.080,.090,.095])
+    neck_width=np.interp(t,[0,.24,.53,.75,1],[.030,.039,.053,.051,.069])
+    front=np.interp(t,[0,.24,.53,.75,1],[.022,.027,.034,.034,.043])
+    back=np.interp(t,[0,.24,.53,.75,1],[.043,.056,.080,.090,.095])
     x=neck_width*np.sin(a)
     z=np.where(c>0,front,back)*c
     tendon=.0035*np.exp(-((np.abs(a)-.59-(1-t)*.26)/.21)**2)*np.sin(np.pi*t)**2
     z+=tendon
     uv=np.stack([a/TAU+.5,1-t],-1)
-    tint=.87+.13*soften((t+.10)/.76)+.05*c
+    shadow=np.exp(-((t-.83)/.14)**2)*np.maximum(c,0)**2
+    tint=.83+.14*soften((t+.10)/.76)+.05*c-.13*shadow
     colors=np.repeat(tint[:,:,None],3,axis=2).reshape(-1,3)
     mesh.grid("Neck",np.stack((x,y,z),-1),uv,tint=colors)
+
+def beard(mesh):
+    # Grow the short fibres only where the registered reference has facial hair.
+    paint=np.array(Image.open(MODELS/"materials/shahe_registered_face.jpg"),dtype=float)
+    rng=np.random.default_rng(73)
+    a=rng.uniform(-1.42,1.42,1550)
+    y=rng.uniform(291,410,len(a))
+    uv=coords(a,y)
+    rgb=sample(paint,uv[:,0]*(paint.shape[1]-1),uv[:,1]*(paint.shape[0]-1))
+    value=rgb@np.array([.2126,.7152,.0722])
+    x,_=sections(a,y)
+    mouth=(y>303)&(y<330)&(abs(x)<48)
+    accepted=(value<66)&~mouth
+    for angle,row in zip(a[accepted],y[accepted]):
+        base=points(angle,row)
+        normal=normalized(np.cross(points(angle+.008,row)-base,points(angle,row-.8)-base))
+        length=rng.uniform(.0020,.0052)*(1+.18*abs(np.sin(angle)))
+        sideways=rng.uniform(-.16,.16)*length
+        shape=np.array([base,base+normal*length*.42+[sideways,-length*.30,0],
+                        base+normal*length*.73+[sideways*2,-length*.85,0]])
+        mesh.tube("Beard",shape,[.00028,.00021,.000081],4)
 
 def mouth():
     u,v=np.meshgrid(np.linspace(-1,1,37),np.linspace(0,1,13))
@@ -191,9 +216,9 @@ def build():
     study=np.asarray(img,dtype=float)
     skin_texture(study)
     # Sample the shaded neck below the ear and retain the fine-grained cloth-adjacent skin.
-    piece=img.crop((980,352,1021,403)).resize((128,128),Image.Resampling.LANCZOS)
+    piece=img.crop((309,418,373,467)).resize((128,128),Image.Resampling.LANCZOS)
     detail=np.array(piece,dtype=float)-np.array(piece.filter(ImageFilter.GaussianBlur(5)),dtype=float)
-    image("shahe_throat.jpg",np.array([137,96,70])+detail*.66)
+    image("shahe_throat.jpg",np.array([139,98,75])+detail*.70)
     mesh=Geometry()
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,181),np.linspace(9,414,147))
     head=points(a,y)
@@ -205,11 +230,13 @@ def build():
     neck(mesh)
     swept_hair(mesh,study)
     hair_knot(mesh)
+    beard(mesh)
     export_mesh(MODELS/"shahe_registered_head.glb",mesh,{
         "Face":([1,1,1],"materials/shahe_registered_face.jpg",.86,None),
         EYES:EYE_MATERIAL,
         "Neck":([1,1,1],"materials/shahe_throat.jpg",.92,None),
         "Swept hair":([1,1,1],"materials/shahe_swept_hair.jpg",.67,None),
+        "Beard":([.034,.019,.014],None,.85,None),
     })
     build_lids(study,336,.97,patch,APERTURES,MODELS,"shahe","shahe",sample,image)
     mouth()

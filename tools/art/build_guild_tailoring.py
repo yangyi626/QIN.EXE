@@ -14,7 +14,8 @@ SASH = {
     "Wool": ([1.,1.,1.],"materials/shahe_seated_wool.jpg",.96,None),
     "Facing": ([1.,1.,1.],"materials/shahe_lapel_weave.jpg",.93,None),
     "Piping": ([.28,.089,.066],None,.93,None),
-    "Linen": ([.38,.30,.23],"environment/grain_robe.jpg",.96,None),
+    "Linen": ([.35,.29,.24],"environment/grain_robe.jpg",.96,None),
+    "Linen binding": ([.56,.48,.39],"environment/grain_robe.jpg",.97,None),
     "Bronze": ([.55,.35,.16],"materials/tooling.png",.64,None),
     "Braid": ([.58,.36,.32],"materials/shahe_seated_wool.jpg",.97,None),
 }
@@ -63,18 +64,18 @@ def sleeve(mesh,nodes,side,reading):
     horizontal=normalized(np.cross(T,[0,0,1]))
     upright=normalized(np.cross(horizontal,T))
     theta,t=np.meshgrid(np.linspace(0,2*np.pi,65),np.linspace(0,1,len(spine)))
-    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.031,.049,.061,.073,.077,.064,.040])
-    # Three folds span the elbow. Smaller pleats gather above the cuff.
+    radial=np.interp(t,[0,.13,.30,.54,.69,.86,1],[.031,.049,.066,.080,.076,.061,.040])
+    # Folds bank up at the bent elbow and sag away from the outer seam.
     inner=np.clip(np.cos(theta+sign*.34),0,1)
-    folded_t=t+.028*np.cos(theta-sign*.4)
-    folds=(.0032*np.sin(4*theta+t*4)+.0014*np.sin(7*theta-t*2.4))*np.sin(np.pi*t)**.7
-    for line, depth, width in [(.43,.008,.046),(.53,.012,.033),(.64,.015,.033),
-                               (.75,.010,.031),(.835,.007,.026),(.91,.0051,.021)]:
+    folded_t=t+.039*np.cos(theta-sign*.4)+.013*np.sin(2*theta)
+    folds=(.005*np.sin(3*theta+t*3)+.0015*np.sin(7*theta-t*2.4))*np.sin(np.pi*t)**.7
+    for line, depth, width in [(.43,.010,.046),(.55,.014,.043),(.675,.018,.040),
+                               (.784,.015,.030),(.872,.009,.024),(.936,.006,.020)]:
         fold=(folded_t-line)/width
-        folds+=depth*fold*np.exp(-fold**2)*(.62+.38*inner)
+        folds+=depth*fold*np.exp(-fold**2)*(.54+.46*inner)
     rings=spine[:,None,:]+(radial+folds)[:,:,None]*(
         horizontal[:,None,:]*np.sin(theta[:,:,None])+upright[:,None,:]*np.cos(theta[:,:,None]))
-    rings[:,:,1]-=.017*np.sin(np.pi*t)**1.5*np.clip(np.cos(theta),0,1)
+    rings[:,:,1]-=.023*np.sin(np.pi*t)**1.5*np.clip(np.cos(theta),0,1)
     uv=np.stack([theta/(2*np.pi)*1.62,t*1.54],-1)
     mesh.grid("Wool",rings,uv,reverse=True)
     # Rolled red facing plus the narrow gray inner linen seen in the design study.
@@ -89,7 +90,7 @@ def bodice(a,y,offset=0):
     width=np.interp(y,levels,[.136,.147,.159,.177,.183,.164,.120,.071])
     depth=np.interp(y,levels,[.102,.118,.133,.147,.139,.114,.093,.070])
     front=np.maximum(0,np.cos(a))
-    y=y-.122*front**5*np.clip((y-1.366)/.169,0,1)**1.53
+    y=y-.108*front**2.1*np.clip((y-1.366)/.169,0,1)**1.05
     gathering=np.exp(-((y-1.115)/.117)**2)
     waves=(.0048+.0057*gathering)*np.cos(8*a+7*y)+.0029*np.sin(13*a-9*y)
     for side in (-1,1):
@@ -99,24 +100,36 @@ def bodice(a,y,offset=0):
             waves+=depth*fold*np.exp(-fold**2)*np.sin(np.pi*np.clip((y-1.03)/.50,0,1))
     return np.stack([(width+offset+waves)*np.sin(a),y,(depth+offset+waves)*np.cos(a)],-1)
 
+def inner_collar(mesh):
+    a,t=np.meshgrid(np.linspace(-np.pi,np.pi,145),np.linspace(0,1,25))
+    front=np.maximum(0,np.cos(a))
+    edge=1.451+.104*np.clip(np.abs(a)/1.45,0,1)
+    top=np.stack([.065*np.sin(a),edge,.055*np.cos(a)-.004],-1)
+    beneath=bodice(a,np.full_like(a,1.535),-.009)-[0,.010,0]
+    cloth=top*(1-t[...,None])+beneath*t[...,None]
+    cloth[:,:,2]+=.0025*np.sin(np.pi*t)*front
+    uv=np.stack([a/(2*np.pi),t],-1)
+    mesh.grid("Linen",cloth,uv,reverse=True)
+    mesh.grid("Linen binding",cloth[:4]+[0,.001,.0015],uv[:4],reverse=True)
+    for i in (0,3):
+        mesh.tube("Linen binding",cloth[i]+[0,.001,.001],.0015,7)
+
 def coat(mesh):
     a,y=np.meshgrid(np.linspace(-np.pi,np.pi,147),np.linspace(1.008,1.535,73))
     mesh.grid("Wool",bodice(a,y),np.stack([a/np.pi,y*2.6],-1))
-    # The inner linen climbs around the back of the neck. The brocade fronts cross at the chest.
-    a,t=np.meshgrid(np.linspace(0,2*np.pi,103),np.linspace(0,1,11))
-    lining=bodice(a,1.513+.023*t,.004)
-    mesh.grid("Linen",lining,np.stack([a/np.pi,t],-1))
+    inner_collar(mesh)
+    # Each outer facing follows a different side of the wrap.
     for sign in (-1,1):
         span=.61 if sign<0 else 1.
         u,t=np.meshgrid(np.linspace(-1,1,15),np.linspace(0,span,53))
-        angle=sign*(1.11-1.81*t**.90)+u*(.139+.047*np.sin(np.pi*t))
+        angle=sign*(1.04-1.77*t**.90)+u*(.160+.050*np.sin(np.pi*t))
         height=1.526-.425*t
-        facing=bodice(angle,height,.007+.003*sign+.002*(1-u*u))
+        facing=bodice(angle,height,.006+.003*sign+.004*(1-u*u))
         mesh.grid("Facing",facing,np.stack([(u+1)*.5,t*3.5],-1))
         for edge in (0,-1):
             mesh.tube("Piping",facing[:,edge],.0014,6)
     # The rectangular bronze clasp follows the chest surface, with an inset vine.
-    x,y,z=bodice(.008,1.477,.030)
+    x,y,z=0,1.429,.080
     mesh.box("Bronze",(x,y,z),(.056,.019,.008),.004)
     mesh.box("Piping",(x,y,z+.0041),(.044,.010,.0014),.001)
     u=np.linspace(-1,1,22)
@@ -126,8 +139,14 @@ def coat(mesh):
     # A wider belt bridges the draped lap and the fitted bodice, including the hips.
     band=bodice(a,.992+.070*t,.020+.0027*np.cos(6*np.pi*t+2.2*a))
     mesh.grid("Braid",band,np.stack([a/np.pi,t],-1))
-    for row in [1,5,11,16,21]:
-        mesh.tube("Piping",band[row],.0018,6)
+    for row in [3,9,15,20]:
+        cord=band[row].copy()
+        angle=a[row]
+        for phase in (0,np.pi):
+            twist=angle*45+phase
+            strand=cord+np.stack([.0028*np.sin(angle)*np.sin(twist),
+                                   .003*np.cos(twist),.0028*np.cos(angle)*np.sin(twist)],-1)
+            mesh.tube("Braid",strand,.0030,7)
 
 def seated_skirt(mesh):
     # The front projects over both bent knees. Loose side folds descend behind the calves.
@@ -157,7 +176,9 @@ def fabric():
     low=np.array(patch.filter(ImageFilter.GaussianBlur(10)),dtype=float)
     u,v=np.meshgrid(np.arange(patch.width),np.arange(patch.height))
     threads=np.cos(2*np.pi*u/3)*np.cos(2*np.pi*v/5)
-    color=np.array([99.,38.,46.])+.76*(pixels-low)+2.9*threads[...,None]
+    # Preserve broad yarn variation as well as the weave in the reference.
+    hue=2.2*np.sin(u*.061+1.3*np.sin(v*.073))+1.5*np.sin(v*.104+u*.029)
+    color=np.array([94.,35.,42.])+.94*(pixels-low)+(3.1*threads+hue)[...,None]
     Image.fromarray(np.clip(color,0,255).astype(np.uint8)).save(MODELS/"materials/shahe_seated_wool.jpg",quality=94)
     u,v=np.meshgrid(np.linspace(-1,1,144),np.linspace(0,1,320))
     lozenge=np.cos(4*np.pi*(v+.22*u))*np.cos(4*np.pi*(v-.22*u))

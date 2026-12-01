@@ -13,12 +13,13 @@ MATERIALS = {
     "Indigo": ([.088,.12,.19],"environment/grain_robe.jpg",.92,None),
     "Sleeve wool": ([.96,.97,1.],"materials/meng_guild_sleeve.jpg",.94,None),
     "Wrapping": ([.42,.32,.25],"environment/grain_robe.jpg",.96,None),
-    "Facing": ([.121,.141,.193],"environment/grain_canvas.jpg",.95,None),
-    "Iron": ([.86,.90,.97],"materials/meng_guild_iron.jpg",.65,None),
+    "Facing": ([.78,.79,.86],"materials/meng_guild_sleeve.jpg",.95,None),
+    "Inner binding": ([.27,.225,.183],"environment/grain_canvas.jpg",.96,None),
+    "Iron": ([.86,.88,.93],"materials/meng_guild_iron.jpg",.61,None),
     "Leather": ([.26,.185,.119],"materials/tooling.png",.91,None),
-    "Rivets": ([.39,.25,.12],"materials/tooling.png",.55,None),
-    "Lacing": ([.42,.291,.164],"environment/grain_robe.jpg",.86,None),
-    "Iron rim": ([.25,.17,.109],"materials/tooling.png",.73,None),
+    "Rivets": ([.37,.24,.127],"materials/tooling.png",.63,None),
+    "Lacing": ([.32,.22,.143],"environment/grain_robe.jpg",.92,None),
+    "Iron rim": ([.16,.115,.085],"materials/tooling.png",.75,None),
     "Sash": ([.35,.16,.115],"environment/grain_canvas.jpg",.94,None),
 }
 METAL = {"Iron":.31,"Rivets":.42}
@@ -65,7 +66,7 @@ def lace_plate(mesh, points, outer):
 def border(mesh, points, outer):
     strip=points+outer*.0013
     for edge in [strip[0],strip[-1],strip[:,0],strip[:,-1]]:
-        mesh.tube("Iron rim",edge,.00117,6)
+        mesh.tube("Iron rim",edge,.00093,6)
 
 def jacket():
     m=Geometry()
@@ -83,7 +84,9 @@ def jacket():
         facing=torso(a,y,.006)
         facing[:,:,1]-=.58*opening.max()*np.maximum(np.cos(a),0)**3*(1-t)**2
         m.grid("Facing",facing,np.stack([u*.21,t],-1),reverse=s>0)
-        m.tube("Facing",facing[:,0],.002,6)
+        inner=facing[:16,0 if s>0 else -1].copy()
+        inner[:,1]+=.002
+        m.tube("Inner binding",inner,.0019,6)
     for row in range(4):
         for k in range(15):
             u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,9))
@@ -101,12 +104,12 @@ def jacket():
     a,t=np.meshgrid(np.linspace(-np.pi,np.pi,99),np.linspace(0,1,9))
     y=1.014+t*.054
     m.grid("Sash",torso(a,y,.017),np.stack([a/TAU*3,t],-1))
-    m.box("Rivets",(0,1.041,.146),(.074,.039,.012),.006)
-    m.box("Leather",(0,1.041,.152),(.059,.027,.006),.004)
+    m.box("Rivets",(0,1.041,.146),(.086,.046,.012),.008)
+    m.box("Leather",(0,1.041,.152),(.071,.034,.006),.005)
     t=np.linspace(0,2*np.pi,29)
-    for x in (-.017,0,.017):
-        p=np.stack([x+.0092*np.sin(t),1.041+.010*np.cos(t+.48*np.sin(t)),np.full_like(t,.1556)],-1)
-        m.tube("Rivets",p,.00115,6)
+    for x in (-.024,-.008,.008,.024):
+        p=np.stack([x+.0092*np.sin(t),1.041+.012*np.cos(t+.48*np.sin(t)),np.full_like(t,.1556)],-1)
+        m.tube("Rivets",p,.00128,6)
     # Two plates bridge each shoulder from the breast collar toward the back.
     for s in (-1,1):
         u,t=np.meshgrid(np.linspace(0,1,13),np.linspace(0,1,19))
@@ -137,12 +140,13 @@ def shoulder(model,blob,name,sign):
     m=inherited_sleeve(model,blob,name)
     for index in range(3):
         u,t=np.meshgrid(np.linspace(0,1,33),np.linspace(0,1,11))
-        # Each piece is open under the arm and ends on the leather carrier.
-        a=(u-.5)*(3.63-.15*index-.18*np.abs(2*t-1)**7)
-        x=sign*((.077+.005*index+.004*t)*np.cos(a)+.013+.007*index)
+        # At the furthest point from the neck, the crown falls into the next overlapping row.
+        a=(u-.5)*(3.88-.18*index-.23*np.abs(2*t-1)**7)
+        outer=np.maximum(np.cos(a),0)
+        x=sign*((.067+.005*index+.004*t)*np.cos(a)+.008+.006*index)
         z=(.083+.006*np.sin((index+1)*1.2)+.005*t)*np.sin(a)+.015
-        # The crown of the pauldron hangs from the collar, then turns down over the arm.
-        y=-.006-.048*index+(.046-.010*np.cos(a))*t-.042*np.sin(a)**2-.015*np.abs(2*u-1)**5
+        y=.001-.045*index+(.053-.014*outer)*t-.034*outer**2-.016*np.sin(a)**2
+        y-=.018*np.abs(2*u-1)**5
         if sign>0:
             x,y,z,a=[p[:,::-1] for p in (x,y,z,a)]
         p=np.stack([x,y,z],-1)
@@ -218,8 +222,12 @@ def build():
     image=Image.open(ROOT/"docs/art/guild-costumes.jpg").convert("RGB")
     patch=image.crop((1154,344,1188,393)).resize((192,224),Image.Resampling.LANCZOS)
     detail=np.array(patch,dtype=float)-np.array(patch.filter(ImageFilter.GaussianBlur(7)),dtype=float)
-    grain=np.random.default_rng(54).normal(0,1.27,detail.shape[:2])
-    steel=np.clip(np.array([74,69,69])+detail*1.03+grain[...,None],0,255).astype("uint8")
+    rng=np.random.default_rng(54)
+    grain=rng.normal(0,1.6,detail.shape[:2])
+    spots=Image.fromarray(rng.integers(0,255,detail.shape[:2],dtype=np.uint8))
+    patina=np.maximum(0,np.array(spots.filter(ImageFilter.GaussianBlur(2.1)),dtype=float)-125)
+    steel=np.clip(np.array([66,64,65])+detail*.86+grain[...,None]
+                  +patina[...,None]*[1.15,.76,.52],0,255).astype("uint8")
     Image.fromarray(steel).save(MODELS/"materials/meng_guild_iron.jpg",quality=92)
     donor=Image.open(MODELS/"materials/hero_meng_quay_quay_upper.jpg").convert("RGB")
     patch=donor.crop((9,int(donor.height*.58),donor.width-9,donor.height-4))

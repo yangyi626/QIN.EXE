@@ -52,7 +52,7 @@ func build_scene() -> void:
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#d5d5d6")
-	env.ambient_light_energy = .59
+	env.ambient_light_energy = .46
 	env.ambient_light_sky_contribution=0
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	var world:=WorldEnvironment.new()
@@ -60,12 +60,12 @@ func build_scene() -> void:
 	view_3d.add_child(world)
 	var sun:=DirectionalLight3D.new()
 	sun.light_color = Color("#ffe3bf")
-	sun.light_energy = .50
+	sun.light_energy = .56
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 27
 	view_3d.add_child(sun)
 	sun.look_at_from_position(Vector3(6.0, 7.15, -3.8), Vector3.ZERO)
-	daylight(Vector3(2.42, 2.71, 3.93), Vector3(-.56, .98, 1.85), Color("#f7e9df"), 1.05, 7.3, 53.0)
+	daylight(Vector3(1.63, 2.83, 4.20), Vector3(.07, 1.22, 1.83), Color("#f7e9df"), 1.47, 7.1, 47.0)
 	daylight(quay(-4.60, 2.54, .37), lifters.position + Vector3.UP, Color("#eaded6"), .98, 6.5, 53.0)
 	for part in view_3d.find_children("*","GeometryInstance3D",true,false):part.layers=3
 	var surface:=MeshInstance3D.new()
